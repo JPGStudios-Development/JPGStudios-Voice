@@ -26,13 +26,13 @@ public partial class MainWindow : Window {
  panel=Card("FreePBX configuration");Field(panel,"sipHost","Server address");
  var pair=new Grid();pair.ColumnDefinitions.Add(new ColumnDefinition());pair.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});pair.ColumnDefinitions.Add(new ColumnDefinition());var left=new StackPanel();var right=new StackPanel();Grid.SetColumn(right,2);pair.Children.Add(left);pair.Children.Add(right);Field(left,"sipPort","SIP port");Field(right,"sipExtension","Extension");panel.Children.Add(pair);
  Label(panel,"Transport protocol");var transport=new ComboBox{ItemsSource=new[]{"UDP","TCP","TLS"},SelectedItem=preferences.GetValueOrDefault("sipTransport","UDP").ToUpperInvariant(),Height=40};transport.SelectionChanged+=(_,_)=>{if(!HasSession)return;preferences["sipTransport"]=transport.SelectedItem as string??"UDP";SavePreferences();};panel.Children.Add(transport);
- Field(panel,"sipTimeout","Connection timeout (seconds, default 3600)");Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
+ Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
  string key="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  var password=new PasswordBox{Height=42,VerticalContentAlignment=VerticalAlignment.Center};
  try{if(preferences.TryGetValue(key,out var encrypted))password.Password=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{}
  password.PasswordChanged+=(_,_)=>{if(!HasSession)return;try{if(password.Password.Length==0)preferences.Remove(key);else preferences[key]=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(password.Password),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));SavePreferences();}catch{MessageBox.Show("Unable to encrypt SIP password.");}};panel.Children.Add(password);
  panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
- testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or connection deadline reached.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
+ testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or no SIP response within 6 seconds.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
@@ -49,7 +49,7 @@ public partial class MainWindow : Window {
  string secretKey="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  if(!preferences.TryGetValue(secretKey,out var encrypted))return "Enter your SIP password.";
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- int timeoutSeconds=int.TryParse(preferences.GetValueOrDefault("sipTimeout","3600"),out var ts)?Math.Clamp(ts,10,3600):3600;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
+ const int timeoutSeconds=6;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
@@ -88,7 +88,7 @@ public partial class MainWindow : Window {
  if(opaque.Length>0)auth+=$", opaque=\"{opaque}\"";
  return await Send(expires,auth+"\r\n");
  }
- try{string result;var deadline=DateTime.UtcNow.AddSeconds(timeoutSeconds);while(true){try{result=await Register(expiry);break;}catch(OperationCanceledException) when(!ct.IsCancellationRequested&&DateTime.UtcNow<deadline){await System.Threading.Tasks.Task.Delay(2000,ct);}}if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested){StopSip();return "Session ended.";}SipStatus(true);
+ try{string result=await Register(expiry);if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested){StopSip();return "Session ended.";}SipStatus(true);
  _=Renew();
  return "Registered successfully — extension "+ext+" (UDP).";
  }catch{if(sipLifetime==lifetime)StopSip();throw;}
