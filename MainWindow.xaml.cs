@@ -210,6 +210,9 @@ public partial class MainWindow : Window {
  var frame=new Border{Background=surface,CornerRadius=new CornerRadius(20),BorderBrush=new SolidColorBrush(Color.FromRgb(180,190,205)),BorderThickness=new Thickness(1),Margin=new Thickness(12),Child=panel,Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=22,ShadowDepth=4,Opacity=.22}};
  accountPopup=new System.Windows.Controls.Primitives.Popup{PlacementTarget=AccountButton,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,HorizontalOffset=Math.Min(0,AccountButton.ActualWidth-340),AllowsTransparency=true,StaysOpen=false,PopupAnimation=motionEnabled?System.Windows.Controls.Primitives.PopupAnimation.Fade:System.Windows.Controls.Primitives.PopupAnimation.None,Child=frame};accountPopup.IsOpen=true;
  }
+ private string RememberedEmailPath=>System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JPGStudios","Voice","remembered-email.txt");
+ private string ReadRememberedEmail(){try{return System.IO.File.Exists(RememberedEmailPath)?System.IO.File.ReadAllText(RememberedEmailPath).Trim():"";}catch{return "";}}
+ private void StoreRememberedEmail(string? value){try{if(string.IsNullOrWhiteSpace(value)){System.IO.File.Delete(RememberedEmailPath);return;}System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(RememberedEmailPath)!);System.IO.File.WriteAllText(RememberedEmailPath,value.Trim());}catch{MessageBox.Show("Unable to update remembered email.","JPGStudios Voice");}}
  private async void SignInOrOut(object sender,RoutedEventArgs e){
  if(accountBusy)return;
  if(sessionToken!=null){var oldClient=portalClient;portalClient=null;employeeProfile=null;employeeAvatar=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
@@ -226,13 +229,15 @@ public partial class MainWindow : Window {
  panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,6)});
  panel.Children.Add(new TextBlock{Text="Sign in with your JPGStudios Productions LLC account.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,24)});
  panel.Children.Add(new TextBlock{Text="Company email",FontWeight=FontWeights.SemiBold});
- var email=new TextBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,16),Child=email});email.BorderThickness=new Thickness(0);email.Margin=new Thickness(6,0,6,0);
+ var savedEmail=ReadRememberedEmail();var email=new TextBox{Text=savedEmail,Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,16),Child=email});email.BorderThickness=new Thickness(0);email.Margin=new Thickness(6,0,6,0);
  panel.Children.Add(new TextBlock{Text="Password",FontWeight=FontWeights.SemiBold});
  var password=new PasswordBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,18)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,18),Child=password});password.BorderThickness=new Thickness(0);password.Margin=new Thickness(6,0,6,0);
+ var remember=new CheckBox{Content="Remember my email",IsChecked=!string.IsNullOrWhiteSpace(savedEmail),Foreground=Brushes.DimGray,FontSize=13,Margin=new Thickness(0,0,0,18),VerticalContentAlignment=VerticalAlignment.Center};panel.Children.Add(remember);
+ remember.Unchecked+=(_,_)=>StoreRememberedEmail(null);
  var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed,Margin=new Thickness(0,8,0,0)};
  var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
  var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
- dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);email.Focus();};
+ dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);if(string.IsNullOrWhiteSpace(email.Text))email.Focus();else password.Focus();};
  submit.Click+=async (_,_)=>{
  if(string.IsNullOrWhiteSpace(email.Text)||string.IsNullOrEmpty(password.Password)){status.Text="Enter your company email and password.";return;}
  accountBusy=true;submit.IsEnabled=false;close.IsEnabled=false;cancel.IsEnabled=false;
@@ -246,6 +251,7 @@ public partial class MainWindow : Window {
  using var me=await client.GetAsync("/api/me");me.EnsureSuccessStatusCode();
  using var profile=System.Text.Json.JsonDocument.Parse(await me.Content.ReadAsStringAsync());
  if(!profile.RootElement.TryGetProperty("status",out var state)||!string.Equals(state.GetString(),"active",StringComparison.OrdinalIgnoreCase))throw new Exception("Employee account is not active.");
+ StoreRememberedEmail(remember.IsChecked==true?email.Text:null);
  panel.Children.Clear();
  panel.Children.Add(mark);
  panel.Children.Add(new TextBlock{Text="Starting JPGStudios Voice",FontSize=22,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,12)});
