@@ -61,33 +61,40 @@ public partial class MainWindow : Window {
  private double testVolume=.25;
  private StackPanel BuildAudioControls(){
  var panel=new StackPanel();
+ var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ StackPanel group=panel;
+ void Card(string title){group=new StackPanel();group.Children.Add(new TextBlock{Text=title,FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,6)});panel.Children.Add(new Border{Background=Brushes.White,BorderBrush=new SolidColorBrush(Color.FromRgb(225,231,239)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),Padding=new Thickness(16),Margin=new Thickness(0,8,0,8),Child=group});}
+ void TestStyle(Button button){button.Background=(Brush)FindResource("Crimson");button.Foreground=accent;button.HorizontalAlignment=HorizontalAlignment.Left;button.FontWeight=FontWeights.SemiBold;button.Padding=new Thickness(18,10,18,10);}
+ Card("Microphone");
  var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,8)};
  ComboBox Devices(string label,int count,Func<int,string> getName,int selected,Action<int> save){
- panel.Children.Add(new TextBlock{Text=label,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,6)});
- var combo=new ComboBox{MinHeight=36,Margin=new Thickness(0,0,0,8)};
+ group.Children.Add(new TextBlock{Text=label,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,6)});
+ var combo=new ComboBox{Style=(Style)FindResource("AudioCombo"),MinHeight=42,Margin=new Thickness(0,0,0,8)};
  for(int i=0;i<count;i++)combo.Items.Add(getName(i));
  combo.SelectedIndex=count>0?Math.Clamp(selected,0,count-1):-1;
  combo.IsEnabled=count>0;
  if(count==0)combo.Items.Add("No devices detected");
  combo.SelectionChanged+=(_,_)=>{if(combo.SelectedIndex>=0&&combo.IsEnabled)save(combo.SelectedIndex);};
- panel.Children.Add(combo);return combo;
+ group.Children.Add(combo);return combo;
  }
  try{
  var mic=Devices("Microphone (input)",NAudio.Wave.WaveInEvent.DeviceCount,i=>NAudio.Wave.WaveInEvent.GetCapabilities(i).ProductName,inputDevice,i=>inputDevice=i);
- var meter=new ProgressBar{Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};panel.Children.Add(meter);
- var testMic=new Button{Content="Test microphone (5 seconds)",IsEnabled=mic.IsEnabled};panel.Children.Add(testMic);
+ group.Children.Add(new TextBlock{Text="Input level",Foreground=Brushes.DimGray,FontSize=12});
+ var meter=new ProgressBar{Style=(Style)FindResource("AudioMeter"),Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};group.Children.Add(meter);
+ var testMic=new Button{Content="Test microphone (5 seconds)",IsEnabled=mic.IsEnabled};TestStyle(testMic);group.Children.Add(testMic);
  testMic.Click+=async (_,_)=>{
  testMic.IsEnabled=false;mic.IsEnabled=false;
  try{
  using var capture=new NAudio.Wave.WaveInEvent{DeviceNumber=mic.SelectedIndex,WaveFormat=new NAudio.Wave.WaveFormat(16000,16,1),BufferMilliseconds=100};
- capture.DataAvailable+=(_,e)=>{int peak=0;for(int i=0;i+1<e.BytesRecorded;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(e.Buffer,i)));Dispatcher.BeginInvoke(new Action(()=>meter.Value=peak*100.0/32768));};
+ capture.DataAvailable+=(_,e)=>{int peak=0;for(int i=0;i+1<e.BytesRecorded;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(e.Buffer,i)));Dispatcher.BeginInvoke(new Action(()=>meter.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty,new DoubleAnimation(meter.Value,peak*100.0/32768,TimeSpan.FromMilliseconds(90)))));};
  status.Text="Speak normally. Watch the input level.";capture.StartRecording();await System.Threading.Tasks.Task.Delay(5000);capture.StopRecording();status.Text="Microphone test finished.";
- }catch(Exception ex){status.Text="Microphone test failed: "+ex.Message;}finally{meter.Value=0;testMic.IsEnabled=true;mic.IsEnabled=true;}
+ }catch(Exception ex){status.Text="Microphone test failed: "+ex.Message;}finally{meter.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty,null);meter.Value=0;testMic.IsEnabled=true;mic.IsEnabled=true;}
  };
+ Card("Speakers");
  var speaker=Devices("Speakers (output)",NAudio.Wave.WaveOut.DeviceCount,i=>NAudio.Wave.WaveOut.GetCapabilities(i).ProductName,outputDevice,i=>outputDevice=i);
- panel.Children.Add(new TextBlock{Text="Test playback volume",Margin=new Thickness(0,8,0,4)});
- var volume=new Slider{Minimum=0,Maximum=1,Value=testVolume,Margin=new Thickness(0,4,0,8)};volume.ValueChanged+=(_,_)=>testVolume=volume.Value;panel.Children.Add(volume);
- var testSpeaker=new Button{Content="Play test sound",IsEnabled=speaker.IsEnabled};panel.Children.Add(testSpeaker);
+ var volumeLabel=new TextBlock{Text=$"Test playback volume · {testVolume:P0}",Margin=new Thickness(0,8,0,4)};group.Children.Add(volumeLabel);
+ var volume=new Slider{Style=(Style)FindResource("AudioSlider"),Minimum=0,Maximum=1,Value=testVolume,Margin=new Thickness(0,4,0,8)};volume.ValueChanged+=(_,_)=>{testVolume=volume.Value;volumeLabel.Text=$"Test playback volume · {testVolume:P0}";};group.Children.Add(volume);
+ var testSpeaker=new Button{Content="Play test sound",IsEnabled=speaker.IsEnabled};TestStyle(testSpeaker);group.Children.Add(testSpeaker);
  testSpeaker.Click+=async (_,_)=>{
  testSpeaker.IsEnabled=false;speaker.IsEnabled=false;
  try{
