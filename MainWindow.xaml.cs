@@ -32,7 +32,7 @@ public partial class MainWindow : Window {
  try{if(preferences.TryGetValue(key,out var encrypted))password.Password=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{}
  password.PasswordChanged+=(_,_)=>{if(!HasSession)return;try{if(password.Password.Length==0)preferences.Remove(key);else preferences[key]=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(password.Password),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));SavePreferences();}catch{MessageBox.Show("Unable to encrypt SIP password.");}};panel.Children.Add(password);
  panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
- testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or no SIP response within 6 seconds.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
+ testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or timed out. "+sipDiagnostic;}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
 
  private SIPSorcery.SIP.App.SIPUserAgent? callAgent;
@@ -59,11 +59,12 @@ public partial class MainWindow : Window {
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
  private bool sipOnline;
+ private string sipDiagnostic="";
  private void SipStatus(bool online){sipOnline=online;CallerLabel.Text=online?"Extension "+preferences.GetValueOrDefault("sipExtension","")+" • Online":HasSession?"Signed in • Phone offline":"Sign in required";if(FindName("SipStatusLabel") is TextBlock t){t.Text=online?"● Online":"● Offline";t.Foreground=online?Brushes.SeaGreen:Brushes.DimGray;}}
  private void StopSip(){EndVoiceCall();sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
  private async System.Threading.Tasks.Task<string> TestSipConnection(){
  if(!HasSession)return "Sign in first.";
- StopSip();
+ StopSip();sipDiagnostic="Preparing registration";
  string host=preferences.GetValueOrDefault("sipHost","").Trim(),ext=preferences.GetValueOrDefault("sipExtension","").Trim(),user=preferences.GetValueOrDefault("sipUser","").Trim();
  if(user.Length==0)user=ext;
  if(preferences.GetValueOrDefault("sipTransport","UDP").ToUpperInvariant()!="UDP")return "Registration currently supports UDP only.";
@@ -81,8 +82,8 @@ public partial class MainWindow : Window {
  route.Connect(remote);
  var routeLocal=(System.Net.IPEndPoint)route.LocalEndPoint!;
  udp.Client.Bind(new System.Net.IPEndPoint(routeLocal.Address,0));
- if(OperatingSystem.IsWindows())udp.Client.IOControl(unchecked((int)0x9800000C),new byte[4],null);
- var local=(System.Net.IPEndPoint)udp.Client.LocalEndPoint!;
+ 
+ var local=(System.Net.IPEndPoint)udp.Client.LocalEndPoint!;sipDiagnostic=$"UDP {local} → {remote}";
  string uri="sip:"+host+":"+port, address="sip:"+ext+"@"+host, contact="sip:"+ext+"@"+local.Address+":"+local.Port, id=Guid.NewGuid().ToString("N"),tag=Guid.NewGuid().ToString("N");
  int seq=0;
  string Hash(string s)=>Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
@@ -90,8 +91,8 @@ public partial class MainWindow : Window {
  int n=++seq;string branch="z9hG4bK"+Guid.NewGuid().ToString("N");
  string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\n{auth}Content-Length: 0\r\n\r\n";
  using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(timeoutSeconds,32)));
- var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length,remote);
- int delay=500;while(true){using var attempt=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);attempt.CancelAfter(delay);System.Net.Sockets.UdpReceiveResult packet;try{packet=await udp.ReceiveAsync(attempt.Token);}catch(OperationCanceledException) when(!timeout.IsCancellationRequested){await udp.SendAsync(bytes,bytes.Length,remote);delay=Math.Min(delay*2,4000);continue;}if(!packet.RemoteEndPoint.Equals(remote))continue;string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
+ var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length,remote);sipDiagnostic=$"REGISTER #{n} sent from {local} to {remote}; awaiting reply";
+ int delay=500;while(true){using var attempt=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);attempt.CancelAfter(delay);System.Net.Sockets.UdpReceiveResult packet;try{packet=await udp.ReceiveAsync(attempt.Token);}catch(OperationCanceledException) when(!timeout.IsCancellationRequested){await udp.SendAsync(bytes,bytes.Length,remote);delay=Math.Min(delay*2,4000);continue;}string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);sipDiagnostic=$"Reply from {packet.RemoteEndPoint}: {msg.Split('\n')[0].Trim()}";if(!packet.RemoteEndPoint.Equals(remote))continue;if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
  }
  async System.Threading.Tasks.Task<string> Register(int expires){
  string msg=await Send(expires,"");
