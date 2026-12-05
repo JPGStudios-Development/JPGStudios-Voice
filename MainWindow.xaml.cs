@@ -150,8 +150,11 @@ public partial class MainWindow : Window {
  _=>"M 22,12 A 10,10 0 1 1 2,12 A 10,10 0 1 1 22,12 M 12,10 V 18 M 12,6 V 7"};
  return new System.Windows.Shapes.Path{Data=Geometry.Parse(data),Stroke=new SolidColorBrush(Color.FromRgb(55,65,75)),StrokeThickness=1.7,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Width=22,Height=22,Stretch=Stretch.Uniform};
  }
- private void AccountClick(object sender,RoutedEventArgs e){
- if(sessionToken!=null){sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");return;}
+ private System.Net.Http.HttpClient? portalClient;
+ private bool accountBusy;
+ private async void AccountClick(object sender,RoutedEventArgs e){
+ if(accountBusy)return;
+ if(sessionToken!=null){var oldClient=portalClient;portalClient=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
  var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=480,WindowStyle=WindowStyle.None,AllowsTransparency=true,ShowInTaskbar=false,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.Transparent,FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
  var panel=new StackPanel{Margin=new Thickness(30,12,30,24)};
  var frame=new DockPanel();
@@ -172,9 +175,29 @@ public partial class MainWindow : Window {
  var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
  var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
  dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);email.Focus();};
- submit.Click+=(_,_)=>{
+ submit.Click+=async (_,_)=>{
  if(string.IsNullOrWhiteSpace(email.Text)||string.IsNullOrEmpty(password.Password)){status.Text="Enter your company email and password.";return;}
- password.Clear();status.Text="Company authentication is not configured yet. Contact IT.";
+ accountBusy=true;submit.IsEnabled=false;close.IsEnabled=false;cancel.IsEnabled=false;
+ var client=new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler{UseCookies=true,AllowAutoRedirect=false}){BaseAddress=new Uri("https://portal.jpgstudiosproductionsllc.com"),Timeout=TimeSpan.FromSeconds(30)};
+ try{
+ status.Text="Verifying company account...";
+ using var form=new System.Net.Http.FormUrlEncodedContent(new System.Collections.Generic.Dictionary<string,string>{{"email",email.Text.Trim()},{"password",password.Password}});
+ password.Clear();
+ using var login=await client.PostAsync("/login",form);
+ if(!login.IsSuccessStatusCode&&(int)login.StatusCode!=302&&(int)login.StatusCode!=303)throw new Exception("Portal rejected the sign-in.");
+ using var me=await client.GetAsync("/api/me");me.EnsureSuccessStatusCode();
+ using var profile=System.Text.Json.JsonDocument.Parse(await me.Content.ReadAsStringAsync());
+ if(!profile.RootElement.TryGetProperty("status",out var state)||!string.Equals(state.GetString(),"active",StringComparison.OrdinalIgnoreCase))throw new Exception("Employee account is not active.");
+ panel.Children.Clear();
+ panel.Children.Add(mark);
+ panel.Children.Add(new TextBlock{Text="Starting JPGStudios Voice",FontSize=22,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,12)});
+ var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,12,0,12),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};panel.Children.Add(progress);
+ var step=new TextBlock{TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(step);
+ foreach(var message in new[]{"Company account verified","Employee profile loaded","Preparing local workspace","Telephone service not configured","Opening Voice — calling remains offline"}){step.Text=message;await System.Threading.Tasks.Task.Delay(1000);}
+ portalClient=client;sessionToken="verified-cookie-session";sessionExpiresUtc=DateTimeOffset.UtcNow.AddDays(30);
+ ApplyAccess();AccountButton.Content="Sign out";CallerLabel.Text="Signed in • Phone offline";Show("Calls");dialog.Close();
+ }catch(Exception){client.Dispose();status.Text="Unable to verify your company account. Check your credentials and portal connection.";}
+ finally{accountBusy=false;submit.IsEnabled=true;close.IsEnabled=true;cancel.IsEnabled=true;}
  };dialog.ShowDialog();
  }
  private void Backspace(object sender,RoutedEventArgs e){if(!HasSession)return;if(DialInput.Text.Length>0)DialInput.Text=DialInput.Text[..^1];}
