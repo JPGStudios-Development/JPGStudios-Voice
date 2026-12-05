@@ -65,7 +65,7 @@ public partial class MainWindow : Window {
  }
  private void StartActiveCallTimer(){activeCallStarted=DateTime.UtcNow;if(activeCallStatus!=null)activeCallStatus.Text="Connected • 00:00";activeCallTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};activeCallTimer.Tick+=(_,_)=>{if(activeCallStatus!=null)activeCallStatus.Text=(activeHeld?"On hold • ":"Connected • ")+(DateTime.UtcNow-activeCallStarted).ToString(@"hh\:mm\:ss");};activeCallTimer.Start();}
  private void CloseActiveCall(){activeCallTimer?.Stop();activeCallTimer=null;activeHeld=false;activeMuted=false;activeAudio=null;if(activeCallPanel?.Parent is Grid parent)parent.Children.Remove(activeCallPanel);activeCallPanel=null;activeCallStatus=null;DialWorkspace.Visibility=page=="Messages"?Visibility.Collapsed:Visibility.Visible;MessageSide.Visibility=page=="Messages"?Visibility.Visible:Visibility.Collapsed;}
- private void EndVoiceCall(){var agent=callAgent;callAgent=null;callPending=false;CloseActiveCall();if(agent!=null){try{agent.Hangup();}catch{}try{agent.Dispose();}catch{}}if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();}
+ private async void EndVoiceCall(){var agent=callAgent;bool pending=callPending;callAgent=null;callPending=false;CloseActiveCall();if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();if(agent==null)return;try{if(pending)agent.Cancel();else agent.Hangup();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP termination: "+ex);}finally{await System.Threading.Tasks.Task.Delay(pending?32000:5000);try{agent.Dispose();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP cleanup: "+ex);}}}
  private async void VoiceCallClick(object sender,RoutedEventArgs e){
  if(callAgent!=null){EndVoiceCall();SipStatus(sipOnline);return;}
  if(!HasSession||!sipOnline){MessageBox.Show("Register your extension first.");return;}
@@ -80,9 +80,9 @@ public partial class MainWindow : Window {
  var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());
  if(sender is Button b)b.Content="Hang up";RefreshVoiceCallButton();CallerLabel.Text="Calling "+number+"…";ShowActiveCall(DialInput.Text);
  bool ok=await agent.Call("sip:"+number.Replace("#","%23")+"@"+host+":"+port,user,secret,media);
- if(callAgent!=agent)return;callPending=false;
+ if(callAgent!=agent){if(ok){try{agent.Hangup();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("Late answer termination: "+ex);}}return;}callPending=false;
  if(ok){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}else{EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed or was declined.");}
- }catch(Exception ex){EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed: "+ex.Message);}
+ }catch(Exception ex){if(callAgent!=null){EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed: "+ex.Message);}}
  }
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
