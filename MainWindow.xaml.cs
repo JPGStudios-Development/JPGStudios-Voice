@@ -26,13 +26,13 @@ public partial class MainWindow : Window {
  panel=Card("FreePBX configuration");Field(panel,"sipHost","Server address");
  var pair=new Grid();pair.ColumnDefinitions.Add(new ColumnDefinition());pair.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});pair.ColumnDefinitions.Add(new ColumnDefinition());var left=new StackPanel();var right=new StackPanel();Grid.SetColumn(right,2);pair.Children.Add(left);pair.Children.Add(right);Field(left,"sipPort","SIP port");Field(right,"sipExtension","Extension");panel.Children.Add(pair);
  Label(panel,"Transport protocol");var transport=new ComboBox{ItemsSource=new[]{"UDP","TCP","TLS"},SelectedItem=preferences.GetValueOrDefault("sipTransport","UDP").ToUpperInvariant(),Height=40};transport.SelectionChanged+=(_,_)=>{if(!HasSession)return;preferences["sipTransport"]=transport.SelectedItem as string??"UDP";SavePreferences();};panel.Children.Add(transport);
- Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
+ Field(panel,"sipTimeout","Connection timeout (seconds, default 3600)");Field(panel,"sipExpiry","Registration expiration (seconds, default 3600)");Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
  string key="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  var password=new PasswordBox{Height=42,VerticalContentAlignment=VerticalAlignment.Center};
  try{if(preferences.TryGetValue(key,out var encrypted))password.Password=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{}
  password.PasswordChanged+=(_,_)=>{if(!HasSession)return;try{if(password.Password.Length==0)preferences.Remove(key);else preferences[key]=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(password.Password),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));SavePreferences();}catch{MessageBox.Show("Unable to encrypt SIP password.");}};panel.Children.Add(password);
- var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
- testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="No SIP response within 6 seconds. Verify UDP reachability to the configured server.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
+ panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
+ testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or connection deadline reached.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
@@ -49,7 +49,7 @@ public partial class MainWindow : Window {
  string secretKey="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  if(!preferences.TryGetValue(secretKey,out var encrypted))return "Enter your SIP password.";
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
+ int timeoutSeconds=int.TryParse(preferences.GetValueOrDefault("sipTimeout","3600"),out var ts)?Math.Clamp(ts,10,3600):3600;int expiry=int.TryParse(preferences.GetValueOrDefault("sipExpiry","3600"),out var es)?Math.Clamp(es,60,86400):3600;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
@@ -67,9 +67,9 @@ public partial class MainWindow : Window {
  async System.Threading.Tasks.Task<string> Send(int expires,string auth){
  int n=++seq;string branch="z9hG4bK"+Guid.NewGuid().ToString("N");
  string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\n{auth}Content-Length: 0\r\n\r\n";
- using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(6));
+ using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(timeoutSeconds,32)));
  var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length,remote);
- while(true){var packet=await udp.ReceiveAsync(timeout.Token);if(!packet.RemoteEndPoint.Equals(remote))continue;string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);if(msg.Contains("Call-ID: "+id,StringComparison.OrdinalIgnoreCase)&&msg.Contains("CSeq: "+n+" REGISTER",StringComparison.OrdinalIgnoreCase)&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
+ int delay=500;while(true){using var attempt=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);attempt.CancelAfter(delay);System.Net.Sockets.UdpReceiveResult packet;try{packet=await udp.ReceiveAsync(attempt.Token);}catch(OperationCanceledException) when(!timeout.IsCancellationRequested){await udp.SendAsync(bytes,bytes.Length,remote);delay=Math.Min(delay*2,4000);continue;}if(!packet.RemoteEndPoint.Equals(remote))continue;string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
  }
  async System.Threading.Tasks.Task<string> Register(int expires){
  string msg=await Send(expires,"");
@@ -88,11 +88,11 @@ public partial class MainWindow : Window {
  if(opaque.Length>0)auth+=$", opaque=\"{opaque}\"";
  return await Send(expires,auth+"\r\n");
  }
- try{string result=await Register(120);if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested){StopSip();return "Session ended.";}SipStatus(true);
+ try{string result;var deadline=DateTime.UtcNow.AddSeconds(timeoutSeconds);while(true){try{result=await Register(expiry);break;}catch(OperationCanceledException) when(!ct.IsCancellationRequested&&DateTime.UtcNow<deadline){await System.Threading.Tasks.Task.Delay(2000,ct);}}if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested){StopSip();return "Session ended.";}SipStatus(true);
  _=Renew();
  return "Registered successfully — extension "+ext+" (UDP).";
  }catch{if(sipLifetime==lifetime)StopSip();throw;}
- async System.Threading.Tasks.Task Renew(){try{while(HasSession&&!ct.IsCancellationRequested){await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(30),ct);if(!HasSession)break;var result=await Register(120);if(!result.StartsWith("SIP/2.0 200"))break;}}catch{}finally{if(sipLifetime==lifetime)StopSip();}}
+ async System.Threading.Tasks.Task Renew(){try{while(HasSession&&!ct.IsCancellationRequested){await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(Math.Max(30,expiry/2)),ct);if(!HasSession)break;var result=await Register(expiry);if(!result.StartsWith("SIP/2.0 200"))break;}}catch{}finally{if(sipLifetime==lifetime)StopSip();}}
  }
   private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject,System.Collections.Generic.Dictionary<DependencyProperty,Brush>> themeOriginals=new();
  private void ApplyTheme(){void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF202B3D","#FFEEF2F7"=>"#FF111827","#FFF7F9FC"=>"#FF293548","#FF202124"=>"#FFF1F5F9","#FF000000"=>"#FFF1F5F9","#FF696969"=>"#FFB6C2D2","#FF5F6368"=>"#FFB6C2D2","#FF68717B"=>"#FFB6C2D2","#FF59636F"=>"#FFB6C2D2",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
