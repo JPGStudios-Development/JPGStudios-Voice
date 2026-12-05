@@ -48,7 +48,7 @@ public partial class MainWindow : Window {
  var card=new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(12),Padding=new Thickness(16),Margin=new Thickness(0,0,0,10),Child=stack};BodyPanel.Children.Add(card);settingsSections[title]=card;
  }
  Section("Account","Manage your JPGStudios Productions LLC account.",ButtonFor(sessionToken==null?"Sign in":"Sign out",()=>AccountClick(this,new RoutedEventArgs())));
- Section("Audio devices","Microphone and speaker selection will be available after the phone engine is integrated.",ButtonFor("Open Windows sound settings",()=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound"){UseShellExecute=true});}catch{MessageBox.Show("Unable to open Windows sound settings.");}}));
+ if(selectedSettings=="Audio devices")Section("Audio devices","Choose and test your microphone and speakers.",BuildAudioControls());
  Section("Calling","Offline • FreePBX connection not configured.");
  Section("Messaging","Offline • SMS service not configured.");
  Section("Notifications","Call and message notifications require a connected service.");
@@ -56,6 +56,54 @@ public partial class MainWindow : Window {
  var loader=new CheckBox{Content="Show one-second tab loading indicator",IsChecked=loadingEnabled,Margin=new Thickness(0,5,0,8)};loader.Checked+=(_,_)=>loadingEnabled=true;loader.Unchecked+=(_,_)=>loadingEnabled=false;options.Children.Add(loader);
  Section("Appearance","Light theme • Crimson accents. Preferences apply for this session.",options);
  Section("Connection","Company authentication pending verification. No additional server port configured.");
+ }
+ private int inputDevice=0,outputDevice=0;
+ private double testVolume=.25;
+ private StackPanel BuildAudioControls(){
+ var panel=new StackPanel();
+ var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,8)};
+ ComboBox Devices(string label,int count,Func<int,string> getName,int selected,Action<int> save){
+ panel.Children.Add(new TextBlock{Text=label,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,6)});
+ var combo=new ComboBox{MinHeight=36,Margin=new Thickness(0,0,0,8)};
+ for(int i=0;i<count;i++)combo.Items.Add(getName(i));
+ combo.SelectedIndex=count>0?Math.Clamp(selected,0,count-1):-1;
+ combo.IsEnabled=count>0;
+ if(count==0)combo.Items.Add("No devices detected");
+ combo.SelectionChanged+=(_,_)=>{if(combo.SelectedIndex>=0&&combo.IsEnabled)save(combo.SelectedIndex);};
+ panel.Children.Add(combo);return combo;
+ }
+ try{
+ var mic=Devices("Microphone (input)",NAudio.Wave.WaveInEvent.DeviceCount,i=>NAudio.Wave.WaveInEvent.GetCapabilities(i).ProductName,inputDevice,i=>inputDevice=i);
+ var meter=new ProgressBar{Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};panel.Children.Add(meter);
+ var testMic=new Button{Content="Test microphone (5 seconds)",IsEnabled=mic.IsEnabled};panel.Children.Add(testMic);
+ testMic.Click+=async (_,_)=>{
+ testMic.IsEnabled=false;mic.IsEnabled=false;
+ try{
+ using var capture=new NAudio.Wave.WaveInEvent{DeviceNumber=mic.SelectedIndex,WaveFormat=new NAudio.Wave.WaveFormat(16000,16,1),BufferMilliseconds=100};
+ capture.DataAvailable+=(_,e)=>{int peak=0;for(int i=0;i+1<e.BytesRecorded;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(e.Buffer,i)));Dispatcher.BeginInvoke(new Action(()=>meter.Value=peak*100.0/32768));};
+ status.Text="Speak normally. Watch the input level.";capture.StartRecording();await System.Threading.Tasks.Task.Delay(5000);capture.StopRecording();status.Text="Microphone test finished.";
+ }catch(Exception ex){status.Text="Microphone test failed: "+ex.Message;}finally{meter.Value=0;testMic.IsEnabled=true;mic.IsEnabled=true;}
+ };
+ var speaker=Devices("Speakers (output)",NAudio.Wave.WaveOut.DeviceCount,i=>NAudio.Wave.WaveOut.GetCapabilities(i).ProductName,outputDevice,i=>outputDevice=i);
+ panel.Children.Add(new TextBlock{Text="Test playback volume",Margin=new Thickness(0,8,0,4)});
+ var volume=new Slider{Minimum=0,Maximum=1,Value=testVolume,Margin=new Thickness(0,4,0,8)};volume.ValueChanged+=(_,_)=>testVolume=volume.Value;panel.Children.Add(volume);
+ var testSpeaker=new Button{Content="Play test sound",IsEnabled=speaker.IsEnabled};panel.Children.Add(testSpeaker);
+ testSpeaker.Click+=async (_,_)=>{
+ testSpeaker.IsEnabled=false;speaker.IsEnabled=false;
+ try{
+ using var output=new NAudio.Wave.WaveOutEvent{DeviceNumber=speaker.SelectedIndex};
+ var tone=new NAudio.Wave.SampleProviders.SignalGenerator(44100,1){Frequency=440,Gain=testVolume,Type=NAudio.Wave.SampleProviders.SignalGeneratorType.Sin};
+ output.Init(new NAudio.Wave.SampleProviders.SampleToWaveProvider(tone));output.Play();status.Text="Playing test tone...";await System.Threading.Tasks.Task.Delay(1500);output.Stop();status.Text="Speaker test finished. Did you hear the tone?";
+ }catch(Exception ex){status.Text="Speaker test failed: "+ex.Message;}finally{testSpeaker.IsEnabled=true;speaker.IsEnabled=true;}
+ };
+ panel.Unloaded+=(_,_)=>{ /* Tests are bounded and dispose their audio streams when finished. */ };
+ panel.Children.Add(ButtonFor("Refresh audio devices",()=>SelectSettings("Audio devices")));
+ }catch(Exception ex){status.Text="Unable to enumerate audio devices: "+ex.Message;}
+ panel.Children.Add(status);
+ panel.Children.Add(new TextBlock{Text="Advanced troubleshooting",FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,16,0,6)});
+ panel.Children.Add(ButtonFor("Open system sound settings",()=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound"){UseShellExecute=true});}catch{MessageBox.Show("Unable to open Windows sound settings.");}}));
+ panel.Children.Add(new TextBlock{Text="Device selections apply to local tests for this session. Calling integration is pending.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,0)});
+ return panel;
  }
  private int keypadTransition;
  private void ToggleKeypad(object sender,RoutedEventArgs e){
