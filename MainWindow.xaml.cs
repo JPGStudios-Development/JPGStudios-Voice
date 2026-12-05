@@ -48,7 +48,7 @@ public partial class MainWindow : Window {
  var stack=new StackPanel();stack.Children.Add(new TextBlock{Text=title,FontSize=17,FontWeight=FontWeights.SemiBold});stack.Children.Add(new TextBlock{Text=description,Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)});if(control!=null)stack.Children.Add(control);
  var card=new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(12),Padding=new Thickness(16),Margin=new Thickness(0,0,0,10),Child=stack};BodyPanel.Children.Add(card);settingsSections[title]=card;
  }
- Section("Account","Manage your JPGStudios Productions LLC account.",ButtonFor(sessionToken==null?"Sign in":"Sign out",()=>AccountClick(this,new RoutedEventArgs())));
+ if(selectedSettings=="Account")BodyPanel.Children.Add(BuildAccountControls());
  if(selectedSettings=="Audio devices")Section("Audio devices","Choose and test your microphone and speakers.",BuildAudioControls());
  Section("Calling","Offline • FreePBX connection not configured.");
  Section("Messaging","Offline • SMS service not configured.");
@@ -57,6 +57,16 @@ public partial class MainWindow : Window {
  var loader=new CheckBox{Content="Show one-second tab loading indicator",IsChecked=loadingEnabled,Margin=new Thickness(0,5,0,8)};loader.Checked+=(_,_)=>loadingEnabled=true;loader.Unchecked+=(_,_)=>loadingEnabled=false;options.Children.Add(loader);
  Section("Appearance","Light theme • Crimson accents. Preferences apply for this session.",options);
  Section("Connection","Company authentication pending verification. No additional server port configured.");
+ }
+ private System.Text.Json.JsonElement? employeeProfile;
+ private string ProfileValue(string key){if(employeeProfile is System.Text.Json.JsonElement p && p.TryGetProperty(key,out var v)&&v.ValueKind!=System.Text.Json.JsonValueKind.Null)return v.ValueKind==System.Text.Json.JsonValueKind.String?v.GetString()??"Not available":v.ToString();return "Not available";}
+ private StackPanel BuildAccountControls(){
+ var panel=new StackPanel();
+ StackPanel Card(string title){var s=new StackPanel();s.Children.Add(new TextBlock{Text=title,FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,12)});panel.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(14),Padding=new Thickness(18),Margin=new Thickness(0,0,0,12),Child=s});return s;}
+ void Field(StackPanel card,string label,string value){card.Children.Add(new TextBlock{Text=label,FontSize=12,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,3)});card.Children.Add(new TextBlock{Text=value,FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,5)});}
+ var profile=Card("Employee profile");Field(profile,"Full name",ProfileValue("name"));Field(profile,"Company email",ProfileValue("email"));Field(profile,"Job title",ProfileValue("jobTitle"));Field(profile,"Department",ProfileValue("department"));
+ var company=Card("Company account");Field(company,"Organization","JPGStudios Productions LLC");Field(company,"Account status",ProfileValue("status"));Field(company,"Role",ProfileValue("role"));Field(company,"Employee ID",ProfileValue("id"));Field(company,"Phone",ProfileValue("phone"));Field(company,"Last portal login",ProfileValue("last_login"));
+ var security=Card("Session and security");Field(security,"Authentication","Company employee portal");Field(security,"Session storage","Current application session only");Field(security,"Telephone service","Not connected");security.Children.Add(ButtonFor("Open employee portal",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://portal.jpgstudiosproductionsllc.com"){UseShellExecute=true})));var logout=ButtonFor("Sign out",()=>AccountClick(this,new RoutedEventArgs()));logout.Foreground=Brushes.DarkRed;security.Children.Add(logout);return panel;
  }
  private int inputDevice=0,outputDevice=0;
  private double testVolume=.25;
@@ -154,7 +164,7 @@ public partial class MainWindow : Window {
  private bool accountBusy;
  private async void AccountClick(object sender,RoutedEventArgs e){
  if(accountBusy)return;
- if(sessionToken!=null){var oldClient=portalClient;portalClient=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
+ if(sessionToken!=null){var oldClient=portalClient;portalClient=null;employeeProfile=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
  var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=480,WindowStyle=WindowStyle.None,AllowsTransparency=true,ShowInTaskbar=false,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.Transparent,FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
  var panel=new StackPanel{Margin=new Thickness(30,12,30,24)};
  var frame=new DockPanel();
@@ -194,8 +204,8 @@ public partial class MainWindow : Window {
  var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,12,0,12),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};panel.Children.Add(progress);
  var step=new TextBlock{TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(step);
  foreach(var message in new[]{"Company account verified","Employee profile loaded","Preparing local workspace","Telephone service not configured","Opening Voice — calling remains offline"}){step.Text=message;await System.Threading.Tasks.Task.Delay(1000);}
- portalClient=client;sessionToken="verified-cookie-session";sessionExpiresUtc=DateTimeOffset.UtcNow.AddDays(30);
- ApplyAccess();AccountButton.Content="Sign out";CallerLabel.Text="Signed in • Phone offline";Show("Calls");dialog.Close();
+ employeeProfile=profile.RootElement.Clone();portalClient=client;sessionToken="verified-cookie-session";sessionExpiresUtc=DateTimeOffset.UtcNow.AddDays(30);
+ ApplyAccess();AccountButton.Content=ProfileValue("name")+" · Sign out";CallerLabel.Text="Signed in • Phone offline";Show("Calls");dialog.Close();
  }catch(Exception){client.Dispose();status.Text="Unable to verify your company account. Check your credentials and portal connection.";}
  finally{accountBusy=false;submit.IsEnabled=true;close.IsEnabled=true;cancel.IsEnabled=true;}
  };dialog.ShowDialog();
