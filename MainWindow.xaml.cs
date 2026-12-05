@@ -104,16 +104,21 @@ public partial class MainWindow : Window {
  if(autoSipBusy||!HasSession||sipOnline)return;
 
  autoSipBusy=true;startupSipAttempted=true;
- var status=new TextBlock{Text="Connecting your phone service…",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)};
- var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,0,0,12)};
- var cancel=new Button{Content="Cancel",Padding=new Thickness(12,6,12,6)};
- var panel=new StackPanel{Margin=new Thickness(22)};panel.Children.Add(status);panel.Children.Add(progress);panel.Children.Add(cancel);
- var popup=new Window{Title="JPGStudios Voice — Connecting",Owner=this,Width=400,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Content=panel};
+ var ink=darkMode?Brushes.White: new SolidColorBrush(Color.FromRgb(32,33,36));
+ var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var symbol=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+ var emblem=new Border{Width=72,Height=72,CornerRadius=new CornerRadius(36),Background=new SolidColorBrush(Color.FromRgb(249,225,233)),Child=symbol,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,18)};
+ var heading=new TextBlock{Text="Connecting your phone",FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,8)};
+ var status=new TextBlock{Text="Establishing a connection to your phone service…",Foreground=ink,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,MinHeight=42,Margin=new Thickness(0,0,0,16)};
+ var progress=new ProgressBar{IsIndeterminate=true,Height=6,Foreground=accent,Background=new SolidColorBrush(Color.FromRgb(229,231,235)),Margin=new Thickness(0,0,0,20)};
+ var cancel=new Button{Content="Cancel",Padding=new Thickness(24,10,24,10),Background=accent,Foreground=Brushes.White,Template=PhoneButtonTemplate(),HorizontalAlignment=HorizontalAlignment.Center,MinWidth=140};
+ var panel=new StackPanel{Margin=new Thickness(32)};panel.Children.Add(emblem);panel.Children.Add(heading);panel.Children.Add(status);panel.Children.Add(progress);panel.Children.Add(cancel);
+ var popup=new Window{Title="JPGStudios Voice — Phone service",Owner=this,Width=440,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=darkMode?new SolidColorBrush(Color.FromRgb(32,43,61)):Brushes.White,Content=panel};
  bool finished=false,closed=false;
  popup.Closed+=(_,_)=>{closed=true;if(!finished)StopSip();};
  cancel.Click+=(_,_)=>popup.Close();
- try{var shown=System.Diagnostics.Stopwatch.StartNew();popup.Show();sipProgress=message=>{if(!closed)status.Text=message;};var result=await TestSipConnection();if(closed)return;finished=true;status.Text=result;progress.IsIndeterminate=false;progress.Visibility=Visibility.Collapsed;cancel.Content="Close";if(sipOnline){if(page=="Calls")Show("Calls");await System.Threading.Tasks.Task.Delay(Math.Max(0,3500-(int)shown.ElapsedMilliseconds));if(!closed)popup.Close();}}
- catch(Exception ex){if(!closed){finished=true;status.Text="Phone connection failed: "+(ex is OperationCanceledException?sipDiagnostic:ex.Message);progress.Visibility=Visibility.Collapsed;cancel.Content="Close";}}
+ try{var shown=System.Diagnostics.Stopwatch.StartNew();popup.Show();sipProgress=message=>{if(!closed&&!finished)status.Text=message.StartsWith("REGISTER")?"Contacting your phone server…":message.StartsWith("Reply")?"Server responded. Verifying connection…":message;};var result=await TestSipConnection();if(closed)return;finished=true;if(sipOnline){heading.Text="Phone connected";symbol.Text="✓";symbol.Foreground=Brushes.SeaGreen;emblem.Background=new SolidColorBrush(Color.FromRgb(220,245,230));status.Text="Extension "+preferences.GetValueOrDefault("sipExtension","")+" is registered and ready.";progress.IsIndeterminate=false;progress.Maximum=100;progress.Value=100;progress.Foreground=Brushes.SeaGreen;cancel.Visibility=Visibility.Collapsed;if(page=="Calls")Show("Calls");await System.Threading.Tasks.Task.Delay(Math.Max(1800,6500-(int)shown.ElapsedMilliseconds));if(!closed)popup.Close();}else{heading.Text="Unable to connect";status.Text=result;progress.Visibility=Visibility.Collapsed;cancel.Content="Close";}}
+ catch(Exception ex){if(!closed){finished=true;heading.Text="Unable to connect";symbol.Text="!";status.Text="Phone connection failed: "+(ex is OperationCanceledException?sipDiagnostic:ex.Message);progress.Visibility=Visibility.Collapsed;cancel.Content="Close";}}
  finally{sipProgress=null;autoSipBusy=false;}
  }
  private async System.Threading.Tasks.Task<string> TestSipConnection(){
