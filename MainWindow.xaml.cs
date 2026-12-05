@@ -30,7 +30,7 @@ public partial class MainWindow : Window {
  var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Fill=new SolidColorBrush(Color.FromRgb(153,35,68))};Canvas.SetLeft(dot,14);Canvas.SetTop(dot,0);ring.Children.Add(dot);
  loadingRotation=new RotateTransform();ring.RenderTransform=loadingRotation;
  if(motionEnabled&&SystemParameters.ClientAreaAnimation)loadingRotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(700)){RepeatBehavior=RepeatBehavior.Forever});
- loadingOverlay=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(12),Child=ring};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRowSpan(loadingOverlay,Math.Max(1,host.RowDefinitions.Count));Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count));host.Children.Add(loadingOverlay);
+ loadingOverlay=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(12),Child=ring};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRow(loadingOverlay,1);Grid.SetColumn(loadingOverlay,1);Grid.SetRowSpan(loadingOverlay,Math.Max(1,host.RowDefinitions.Count-1));Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count-1));host.Children.Add(loadingOverlay);
  System.Windows.Automation.AutomationProperties.SetName(loadingOverlay,"Loading "+name);
  await System.Threading.Tasks.Task.Delay(1000);
  if(version!=navigationVersion)return;
