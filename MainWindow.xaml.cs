@@ -97,23 +97,22 @@ public partial class MainWindow : Window {
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
+ ct.ThrowIfCancellationRequested();
  var udp=new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);sipSocket=udp;
  var remote=new System.Net.IPEndPoint(ip,port);
- using var route=new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,System.Net.Sockets.SocketType.Dgram,System.Net.Sockets.ProtocolType.Udp);
- route.Connect(remote);
- var routeLocal=(System.Net.IPEndPoint)route.LocalEndPoint!;
- udp.Client.Bind(new System.Net.IPEndPoint(routeLocal.Address,0));
+ udp.Client.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any,0));
+ udp.Connect(remote);
  
  var local=(System.Net.IPEndPoint)udp.Client.LocalEndPoint!;sipDiagnostic=$"UDP {local} → {remote}";
- string uri="sip:"+host+":"+port, address="sip:"+ext+"@"+host, contact="sip:"+ext+"@"+local.Address+":"+local.Port, id=Guid.NewGuid().ToString("N"),tag=Guid.NewGuid().ToString("N");
+ string uri="sip:"+host+":"+port, address="sip:"+ext+"@"+host+":"+port, contact="sip:"+ext+"@"+local.Address+":"+local.Port, id=Guid.NewGuid().ToString("N"),tag=Guid.NewGuid().ToString("N");
  int seq=0;
  string Hash(string s)=>Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
  async System.Threading.Tasks.Task<string> Send(int expires,string auth){
  int n=++seq;string branch="z9hG4bK"+Guid.NewGuid().ToString("N");
- string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\n{auth}Content-Length: 0\r\n\r\n";
+ string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\nUser-Agent: JPGStudios-Voice/0.1\r\n{auth}Content-Length: 0\r\n\r\n";
  using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(timeoutSeconds,32)));
- var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length,remote);sipDiagnostic=$"REGISTER #{n} sent from {local} to {remote}; awaiting reply";
- int delay=500;while(true){using var attempt=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);attempt.CancelAfter(delay);System.Net.Sockets.UdpReceiveResult packet;try{packet=await udp.ReceiveAsync(attempt.Token);}catch(OperationCanceledException) when(!timeout.IsCancellationRequested){await udp.SendAsync(bytes,bytes.Length,remote);delay=Math.Min(delay*2,4000);continue;}string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);sipDiagnostic=$"Reply from {packet.RemoteEndPoint}: {msg.Split('\n')[0].Trim()}";if(!packet.RemoteEndPoint.Equals(remote))continue;if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
+ var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length);sipDiagnostic=$"REGISTER #{n} sent from {local} to {remote}; awaiting reply";
+ int delay=500;var receive=udp.ReceiveAsync(timeout.Token).AsTask();while(true){var timer=System.Threading.Tasks.Task.Delay(delay,timeout.Token);if(await System.Threading.Tasks.Task.WhenAny(receive,timer)!=receive){timeout.Token.ThrowIfCancellationRequested();await udp.SendAsync(bytes,bytes.Length);delay=Math.Min(delay*2,4000);continue;}var packet=await receive;string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);sipDiagnostic=$"Reply from {packet.RemoteEndPoint}: {msg.Split('\n')[0].Trim()}";if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;receive=udp.ReceiveAsync(timeout.Token).AsTask();}
  }
  async System.Threading.Tasks.Task<string> Register(int expires){
  string msg=await Send(expires,"");
