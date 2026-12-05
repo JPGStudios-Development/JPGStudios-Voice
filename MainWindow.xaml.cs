@@ -6,12 +6,48 @@ namespace JPGStudios.Voice;
 public partial class MainWindow : Window {
  private string page="Calls",draft="";
  private readonly (string Name,string Icon)[] pages=[("Calls","☎"),("Messages","✉"),("Voicemail","◎"),("Contacts","♙"),("Settings","⚙"),("About","ⓘ")];
- public MainWindow(){InitializeComponent();foreach(var p in pages){var b=ButtonFor(p.Icon,()=>Show(p.Name));b.ToolTip=p.Name;b.FontSize=24;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Padding=new Thickness(6,12,6,12);Navigation.Children.Add(b);}foreach(char digit in "123456789*0#"){var b=ButtonFor(digit.ToString(),()=>DialInput.Text+=digit);b.FontSize=30;b.Background=new SolidColorBrush(Colors.White);var label=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};label.Children.Add(new TextBlock{Text=digit.ToString(),FontSize=30,TextAlignment=TextAlignment.Center});label.Children.Add(new TextBlock{Text=digit switch {'2'=>"ABC",'3'=>"DEF",'4'=>"GHI",'5'=>"JKL",'6'=>"MNO",'7'=>"PQRS",'8'=>"TUV",'9'=>"WXYZ",_=>" "},FontSize=10,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),TextAlignment=TextAlignment.Center});b.Content=label;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Margin=new Thickness(3);b.Padding=new Thickness(8,12,8,12);Keypad.Children.Add(b);}Show("Calls");}
+ public MainWindow(){InitializeComponent();foreach(var p in pages){var b=ButtonFor(p.Icon,()=>Show(p.Name));b.ToolTip=p.Name;b.Content=MakeIcon(p.Name);b.FontSize=20;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Padding=new Thickness(6,9,6,9);Navigation.Children.Add(b);}foreach(char digit in "123456789*0#"){var b=ButtonFor(digit.ToString(),()=>DialInput.Text+=digit);b.FontSize=30;b.Background=new SolidColorBrush(Colors.White);var label=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};label.Children.Add(new TextBlock{Text=digit.ToString(),FontSize=30,TextAlignment=TextAlignment.Center});label.Children.Add(new TextBlock{Text=digit switch {'2'=>"ABC",'3'=>"DEF",'4'=>"GHI",'5'=>"JKL",'6'=>"MNO",'7'=>"PQRS",'8'=>"TUV",'9'=>"WXYZ",_=>" "},FontSize=10,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),TextAlignment=TextAlignment.Center});b.Content=label;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Margin=new Thickness(3);b.Padding=new Thickness(8,6,8,6);Keypad.Children.Add(b);}Show("Calls");}
  private Button ButtonFor(string label,Action action){var b=new Button{Content=label};b.Click+=(_,_)=>action();return b;}
  private void Text(string value,int size=16){BodyPanel.Children.Add(new TextBlock{Text=value,FontSize=size,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,14)});}
  private void Show(string name){page=name;PageTitle.Text=name;ListTitle.Text=name;for(int i=0;i<Navigation.Children.Count;i++)if(Navigation.Children[i] is Button b)b.Background=pages[i].Name==name?(Brush)FindResource("Crimson"):new SolidColorBrush(Colors.Transparent);RefreshList();BodyPanel.Children.Clear();switch(name){case "Calls":Text("Welcome to JPGStudios Voice",18);Text("Connect your account to see your calls.",14);break;case "Messages":Text("Your messages",24);var t=new TextBox{Text=draft,AcceptsReturn=true,MinHeight=100,TextWrapping=TextWrapping.Wrap,Background=Brushes.White,Foreground=Brushes.Black,Padding=new Thickness(12)};t.TextChanged+=(_,_)=>draft=t.Text;BodyPanel.Children.Add(t);BodyPanel.Children.Add(new Button{Content="Send — offline",IsEnabled=false});break;case "Settings":Text("Connection settings",24);Text("FreePBX, SMS and company authentication are not configured.");break;case "About":Text("JPGStudios Voice",26);Text("Version 0.1.0 Alpha");Text("Developed by JPGStudios Productions LLC.");break;default:Text("No synchronized data available",24);Text("Connect your company account to get started.");break;}BodyPanel.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(260)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});}
  private void RefreshList(){if(ActivityList==null)return;ActivityList.Children.Clear();ActivityList.Children.Add(new TextBlock{Text=string.IsNullOrWhiteSpace(SearchBox?.Text)?"No synchronized "+page.ToLowerInvariant()+" yet.":"No matching local records.",TextWrapping=TextWrapping.Wrap,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(4,8,4,8)});}
  private void SearchChanged(object sender,TextChangedEventArgs e)=>RefreshList();
- private void ToggleKeypad(object sender,RoutedEventArgs e){KeypadPanel.Visibility=KeypadPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;if(KeypadPanel.Visibility==Visibility.Visible)KeypadPanel.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(220)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});}
+ private void ToggleKeypad(object sender,RoutedEventArgs e){KeypadPanel.Visibility=KeypadPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;KeypadToggle.Content=KeypadPanel.Visibility==Visibility.Visible?"⌄  Hide keypad":"⌃  Show keypad";if(KeypadPanel.Visibility==Visibility.Visible)KeypadPanel.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(220)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});}
+ private string? sessionToken;
+ private static readonly System.Net.Http.HttpClient AuthClient=new(){Timeout=TimeSpan.FromSeconds(20)};
+ private System.Windows.Shapes.Path MakeIcon(string name){
+ var data=name switch{
+ "Calls"=>"M 5,3 L 9,3 L 11,8 L 8,10 Q 10,15 15,17 L 17,14 L 22,16 L 22,20 Q 20,24 12,20 Q 3,15 3,6 Z",
+ "Messages"=>"M 3,4 H 21 V 17 H 9 L 3,22 Z M 7,9 H 17 M 7,13 H 15",
+ "Voicemail"=>"M 8,12 A 4,4 0 1 1 0,12 A 4,4 0 1 1 8,12 M 24,12 A 4,4 0 1 1 16,12 A 4,4 0 1 1 24,12 M 4,16 H 20",
+ "Contacts"=>"M 16,7 A 4,4 0 1 1 8,7 A 4,4 0 1 1 16,7 M 3,22 V 19 Q 12,11 21,19 V 22 Z",
+ "Settings"=>"M 12,2 V 5 M 12,19 V 22 M 2,12 H 5 M 19,12 H 22 M 5,5 L 7,7 M 17,17 L 19,19 M 5,19 L 7,17 M 17,7 L 19,5 M 19,12 A 7,7 0 1 1 5,12 A 7,7 0 1 1 19,12 M 15,12 A 3,3 0 1 1 9,12 A 3,3 0 1 1 15,12",
+ _=>"M 22,12 A 10,10 0 1 1 2,12 A 10,10 0 1 1 22,12 M 12,10 V 18 M 12,6 V 7"};
+ return new System.Windows.Shapes.Path{Data=Geometry.Parse(data),Stroke=new SolidColorBrush(Color.FromRgb(55,65,75)),StrokeThickness=1.7,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Width=22,Height=22,Stretch=Stretch.Uniform};
+ }
+ private void AccountClick(object sender,RoutedEventArgs e){
+ if(sessionToken!=null){sessionToken=null;AccountButton.Content="Hi, sign in";CallerLabel.Text="No account connected";return;}
+ var dialog=new Window{Title="Sign in — JPGStudios Productions LLC",Owner=this,Width=420,Height=330,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.White};
+ var panel=new StackPanel{Margin=new Thickness(24)};dialog.Content=panel;
+ panel.Children.Add(new TextBlock{Text="Sign in to your company account",FontSize=21,Margin=new Thickness(0,0,0,18)});
+ panel.Children.Add(new TextBlock{Text="Company email"});
+ var email=new TextBox{Background=Brushes.White,Foreground=Brushes.Black,BorderBrush=Brushes.LightGray,Padding=new Thickness(10),Margin=new Thickness(0,5,0,12)};panel.Children.Add(email);
+ panel.Children.Add(new TextBlock{Text="Password"});
+ var password=new PasswordBox{Padding=new Thickness(10),Margin=new Thickness(0,5,0,12)};panel.Children.Add(password);
+ var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};var submit=new Button{Content="Sign in",Background=(Brush)FindResource("Crimson"),HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(submit);panel.Children.Add(status);
+ submit.Click+=async (_,_)=>{
+ submit.IsEnabled=false;status.Text="Signing in...";
+ try{
+ using var payload=new System.Net.Http.StringContent(System.Text.Json.JsonSerializer.Serialize(new{email=email.Text.Trim(),password=password.Password}),System.Text.Encoding.UTF8,"application/json");
+ using var response=await AuthClient.PostAsync("https://launcher.jpgstudiosproductionsllc.com/api/auth/login",payload);
+ if(!response.IsSuccessStatusCode){status.Text="Sign-in failed. Check your credentials or contact IT.";return;}
+ using var json=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());var root=json.RootElement;
+ if(!root.TryGetProperty("authenticated",out var ok)||ok.ValueKind!=System.Text.Json.JsonValueKind.True||!root.TryGetProperty("token",out var token)||token.ValueKind!=System.Text.Json.JsonValueKind.String||string.IsNullOrWhiteSpace(token.GetString())){status.Text="The portal returned an unexpected sign-in response.";return;}
+ sessionToken=token.GetString();string display=email.Text.Trim();
+ if(root.TryGetProperty("user",out var user)&&user.ValueKind==System.Text.Json.JsonValueKind.Object&&user.TryGetProperty("name",out var n)&&n.ValueKind==System.Text.Json.JsonValueKind.String)display=n.GetString()??display;
+ AccountButton.Content="Hi, "+display+" · Sign out";CallerLabel.Text="Phone service not connected";password.Clear();dialog.Close();
+ }catch(Exception){status.Text="Unable to connect to the launcher authentication service.";}finally{submit.IsEnabled=true;}
+ };dialog.ShowDialog();
+ }
  private void Backspace(object sender,RoutedEventArgs e){if(DialInput.Text.Length>0)DialInput.Text=DialInput.Text[..^1];}
 }
