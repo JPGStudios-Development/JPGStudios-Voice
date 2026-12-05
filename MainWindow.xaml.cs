@@ -37,7 +37,24 @@ public partial class MainWindow : Window {
 
  private SIPSorcery.SIP.App.SIPUserAgent? callAgent;
  private bool callPending;
- private void EndVoiceCall(){var agent=callAgent;callAgent=null;callPending=false;if(agent!=null){try{agent.Hangup();}catch{}try{agent.Dispose();}catch{}}if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();}
+ private Window? activeCallWindow;
+ private TextBlock? activeCallStatus;
+ private System.Windows.Threading.DispatcherTimer? activeCallTimer;
+ private DateTime activeCallStarted;
+ private void ShowActiveCall(string number){
+ var panel=new StackPanel{Margin=new Thickness(28)};
+ panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=14,Foreground=Brushes.DimGray,HorizontalAlignment=HorizontalAlignment.Center});
+ panel.Children.Add(new TextBlock{Text=number,FontSize=26,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,22,0,8),HorizontalAlignment=HorizontalAlignment.Center});
+ activeCallStatus=new TextBlock{Text="Calling…",FontSize=15,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,26)};panel.Children.Add(activeCallStatus);
+ var end=new Button{Content="End call",Background=new SolidColorBrush(Color.FromRgb(185,28,28)),Foreground=Brushes.White,Padding=new Thickness(20,14,20,14),HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(end);
+ var window=new Window{Title="JPGStudios Voice — Active call",Owner=this,Width=360,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel};
+ activeCallWindow=window;end.Click+=(_,_)=>{EndVoiceCall();SipStatus(sipOnline);};
+ window.Closed+=(_,_)=>{if(activeCallWindow==window){activeCallWindow=null;EndVoiceCall();SipStatus(sipOnline);}};window.Show();
+ }
+ private void StartActiveCallTimer(){activeCallStarted=DateTime.UtcNow;if(activeCallStatus!=null)activeCallStatus.Text="Connected • 00:00";activeCallTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};activeCallTimer.Tick+=(_,_)=>{if(activeCallStatus!=null){var elapsed=DateTime.UtcNow-activeCallStarted;activeCallStatus.Text="Connected • "+elapsed.ToString(@"hh\:mm\:ss");}};activeCallTimer.Start();}
+ private void CloseActiveCall(){activeCallTimer?.Stop();activeCallTimer=null;var window=activeCallWindow;activeCallWindow=null;activeCallStatus=null;window?.Close();}
+
+ private void EndVoiceCall(){var agent=callAgent;callAgent=null;callPending=false;CloseActiveCall();if(agent!=null){try{agent.Hangup();}catch{}try{agent.Dispose();}catch{}}if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();}
  private async void VoiceCallClick(object sender,RoutedEventArgs e){
  if(callAgent!=null){EndVoiceCall();SipStatus(sipOnline);return;}
  if(!HasSession||!sipOnline){MessageBox.Show("Register your extension first.");return;}
@@ -50,10 +67,10 @@ public partial class MainWindow : Window {
  agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
  var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());
  var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());
- if(sender is Button b)b.Content="Hang up";RefreshVoiceCallButton();CallerLabel.Text="Calling "+number+"…";
+ if(sender is Button b)b.Content="Hang up";RefreshVoiceCallButton();CallerLabel.Text="Calling "+number+"…";ShowActiveCall(DialInput.Text);
  bool ok=await agent.Call("sip:"+number.Replace("#","%23")+"@"+host+":"+port,user,secret,media);
  if(callAgent!=agent)return;callPending=false;
- if(ok)CallerLabel.Text="In call • "+number;else{EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed or was declined.");}
+ if(ok){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}else{EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed or was declined.");}
  }catch(Exception ex){EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed: "+ex.Message);}
  }
  private System.Net.Sockets.UdpClient? sipSocket;
