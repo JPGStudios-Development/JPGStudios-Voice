@@ -26,7 +26,7 @@ public partial class MainWindow : Window {
  panel=Card("FreePBX configuration");Field(panel,"sipHost","Server address");
  var pair=new Grid();pair.ColumnDefinitions.Add(new ColumnDefinition());pair.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});pair.ColumnDefinitions.Add(new ColumnDefinition());var left=new StackPanel();var right=new StackPanel();Grid.SetColumn(right,2);pair.Children.Add(left);pair.Children.Add(right);Field(left,"sipPort","SIP port");Field(right,"sipExtension","Extension");panel.Children.Add(pair);
  Label(panel,"Transport protocol");var transport=new ComboBox{ItemsSource=new[]{"UDP","TCP","TLS"},SelectedItem=preferences.GetValueOrDefault("sipTransport","UDP").ToUpperInvariant(),Height=40};transport.SelectionChanged+=(_,_)=>{if(!HasSession)return;preferences["sipTransport"]=transport.SelectedItem as string??"UDP";SavePreferences();};panel.Children.Add(transport);
- Field(panel,"sipTimeout","Connection timeout (seconds, default 3600)");Field(panel,"sipExpiry","Registration expiration (seconds, default 3600)");Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
+ Field(panel,"sipTimeout","Connection timeout (seconds, default 3600)");Field(panel,"sipUser","SIP authentication username");Label(panel,"SIP password");
  string key="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  var password=new PasswordBox{Height=42,VerticalContentAlignment=VerticalAlignment.Center};
  try{if(preferences.TryGetValue(key,out var encrypted))password.Password=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{}
@@ -49,7 +49,7 @@ public partial class MainWindow : Window {
  string secretKey="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  if(!preferences.TryGetValue(secretKey,out var encrypted))return "Enter your SIP password.";
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- int timeoutSeconds=int.TryParse(preferences.GetValueOrDefault("sipTimeout","3600"),out var ts)?Math.Clamp(ts,10,3600):3600;int expiry=int.TryParse(preferences.GetValueOrDefault("sipExpiry","3600"),out var es)?Math.Clamp(es,60,86400):3600;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
+ int timeoutSeconds=int.TryParse(preferences.GetValueOrDefault("sipTimeout","3600"),out var ts)?Math.Clamp(ts,10,3600):3600;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
@@ -92,7 +92,7 @@ public partial class MainWindow : Window {
  _=Renew();
  return "Registered successfully — extension "+ext+" (UDP).";
  }catch{if(sipLifetime==lifetime)StopSip();throw;}
- async System.Threading.Tasks.Task Renew(){try{while(HasSession&&!ct.IsCancellationRequested){await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(Math.Max(30,expiry/2)),ct);if(!HasSession)break;var result=await Register(expiry);if(!result.StartsWith("SIP/2.0 200"))break;}}catch{}finally{if(sipLifetime==lifetime)StopSip();}}
+ async System.Threading.Tasks.Task Renew(){try{while(HasSession&&!ct.IsCancellationRequested){await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(30),ct);if(!HasSession)break;var result=await Register(expiry);if(!result.StartsWith("SIP/2.0 200"))break;}}catch{}finally{if(sipLifetime==lifetime)StopSip();}}
  }
   private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject,System.Collections.Generic.Dictionary<DependencyProperty,Brush>> themeOriginals=new();
  private void ApplyTheme(){void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF202B3D","#FFEEF2F7"=>"#FF111827","#FFF7F9FC"=>"#FF293548","#FF202124"=>"#FFF1F5F9","#FF000000"=>"#FFF1F5F9","#FF696969"=>"#FFB6C2D2","#FF5F6368"=>"#FFB6C2D2","#FF68717B"=>"#FFB6C2D2","#FF59636F"=>"#FFB6C2D2",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
