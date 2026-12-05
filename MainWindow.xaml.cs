@@ -27,15 +27,22 @@ public partial class MainWindow : Window {
  }
  private void AccountClick(object sender,RoutedEventArgs e){
  if(sessionToken!=null){sessionToken=null;AccountButton.Content="Hi, sign in";CallerLabel.Text="No account connected";return;}
- var dialog=new Window{Title="Sign in — JPGStudios Productions LLC",Owner=this,Width=420,Height=330,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.White};
- var panel=new StackPanel{Margin=new Thickness(24)};dialog.Content=panel;
- panel.Children.Add(new TextBlock{Text="Sign in to your company account",FontSize=21,Margin=new Thickness(0,0,0,18)});
- panel.Children.Add(new TextBlock{Text="Company email"});
- var email=new TextBox{Background=Brushes.White,Foreground=Brushes.Black,BorderBrush=Brushes.LightGray,Padding=new Thickness(10),Margin=new Thickness(0,5,0,12)};panel.Children.Add(email);
- panel.Children.Add(new TextBlock{Text="Password"});
- var password=new PasswordBox{Padding=new Thickness(10),Margin=new Thickness(0,5,0,12)};panel.Children.Add(password);
- var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};var submit=new Button{Content="Sign in",Background=(Brush)FindResource("Crimson"),HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(submit);panel.Children.Add(status);
+ var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=460,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=new SolidColorBrush(Color.FromRgb(238,242,247)),FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
+ var panel=new StackPanel{Margin=new Thickness(30)};dialog.Content=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(18),Margin=new Thickness(12),Child=panel};
+ var mark=new Border{Background=(Brush)FindResource("Crimson"),Width=48,Height=48,CornerRadius=new CornerRadius(14),HorizontalAlignment=HorizontalAlignment.Center,Child=MakeIcon("Calls")};panel.Children.Add(mark);
+ panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,6)});
+ panel.Children.Add(new TextBlock{Text="Sign in with your JPGStudios Productions LLC account.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,24)});
+ panel.Children.Add(new TextBlock{Text="Company email",FontWeight=FontWeights.SemiBold});
+ var email=new TextBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(email);
+ panel.Children.Add(new TextBlock{Text="Password",FontWeight=FontWeights.SemiBold});
+ var password=new PasswordBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,18)};panel.Children.Add(password);
+ var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed,Margin=new Thickness(0,8,0,0)};
+ var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
+ var cancel=new Button{Content="Cancel",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
+ dialog.Loaded+=(_,_)=>email.Focus();
  submit.Click+=async (_,_)=>{
+ if(string.IsNullOrWhiteSpace(email.Text)||string.IsNullOrEmpty(password.Password)){status.Text="Enter your company email and password.";return;} status.Text="Authentication endpoint must be verified by IT before credentials can be sent.";return;
+#pragma warning disable CS0162
  submit.IsEnabled=false;status.Text="Signing in...";
  try{
  using var payload=new System.Net.Http.StringContent(System.Text.Json.JsonSerializer.Serialize(new{email=email.Text.Trim(),password=password.Password}),System.Text.Encoding.UTF8,"application/json");
@@ -47,6 +54,8 @@ public partial class MainWindow : Window {
  if(root.TryGetProperty("user",out var user)&&user.ValueKind==System.Text.Json.JsonValueKind.Object&&user.TryGetProperty("name",out var n)&&n.ValueKind==System.Text.Json.JsonValueKind.String)display=n.GetString()??display;
  AccountButton.Content="Hi, "+display+" · Sign out";CallerLabel.Text="Phone service not connected";password.Clear();dialog.Close();
  }catch(Exception){status.Text="Unable to connect to the launcher authentication service.";}finally{submit.IsEnabled=true;}
+ 
+#pragma warning restore CS0162
  };dialog.ShowDialog();
  }
  private void Backspace(object sender,RoutedEventArgs e){if(DialInput.Text.Length>0)DialInput.Text=DialInput.Text[..^1];}
