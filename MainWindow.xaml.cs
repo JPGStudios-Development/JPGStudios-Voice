@@ -152,18 +152,25 @@ public partial class MainWindow : Window {
  }
  private void AccountClick(object sender,RoutedEventArgs e){
  if(sessionToken!=null){sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");return;}
- var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=460,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=new SolidColorBrush(Color.FromRgb(238,242,247)),FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
- var panel=new StackPanel{Margin=new Thickness(30)};dialog.Content=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(18),Margin=new Thickness(12),Child=panel};
+ var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=480,WindowStyle=WindowStyle.None,AllowsTransparency=true,ShowInTaskbar=false,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.Transparent,FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
+ var panel=new StackPanel{Margin=new Thickness(30,12,30,24)};
+ var frame=new DockPanel();
+ var top=new Grid{Height=42,Background=Brushes.Transparent};
+ var brand=new TextBlock{Text="JPGStudios Voice",Foreground=Brushes.DimGray,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0)};top.Children.Add(brand);
+ var close=new Button{Content="×",FontSize=22,Width=38,Height=34,HorizontalAlignment=HorizontalAlignment.Right,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Margin=new Thickness(0,0,8,0)};close.Click+=(_,_)=>dialog.Close();top.Children.Add(close);
+ top.MouseLeftButtonDown+=(_,args)=>{if(args.OriginalSource is DependencyObject source && (source==top||source==brand))dialog.DragMove();};
+ DockPanel.SetDock(top,Dock.Top);frame.Children.Add(top);frame.Children.Add(panel);
+ dialog.Content=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(22),BorderBrush=new SolidColorBrush(Color.FromRgb(220,226,234)),BorderThickness=new Thickness(1),Margin=new Thickness(16),Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.20},Child=frame};
  var mark=new Border{Background=(Brush)FindResource("Crimson"),Width=48,Height=48,CornerRadius=new CornerRadius(14),HorizontalAlignment=HorizontalAlignment.Center,Child=MakeIcon("Calls")};panel.Children.Add(mark);
  panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,6)});
  panel.Children.Add(new TextBlock{Text="Sign in with your JPGStudios Productions LLC account.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,24)});
  panel.Children.Add(new TextBlock{Text="Company email",FontWeight=FontWeights.SemiBold});
- var email=new TextBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(email);
+ var email=new TextBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,16),Child=email});email.BorderThickness=new Thickness(0);email.Margin=new Thickness(6,0,6,0);
  panel.Children.Add(new TextBlock{Text="Password",FontWeight=FontWeights.SemiBold});
- var password=new PasswordBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,18)};panel.Children.Add(password);
+ var password=new PasswordBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,18)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,18),Child=password});password.BorderThickness=new Thickness(0);password.Margin=new Thickness(6,0,6,0);
  var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed,Margin=new Thickness(0,8,0,0)};
  var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
- var cancel=new Button{Content="Cancel",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
+ var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
  dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);email.Focus();};
  submit.Click+=(_,_)=>{
  if(string.IsNullOrWhiteSpace(email.Text)||string.IsNullOrEmpty(password.Password)){status.Text="Enter your company email and password.";return;}
