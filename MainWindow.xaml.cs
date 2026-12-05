@@ -175,7 +175,7 @@ public partial class MainWindow : Window {
  private string? sessionToken;
  private DateTimeOffset sessionExpiresUtc=DateTimeOffset.MinValue;
  private bool HasSession=>!string.IsNullOrWhiteSpace(sessionToken)&&DateTimeOffset.UtcNow<sessionExpiresUtc;
- private void ApplyAccess(){bool allowed=HasSession;DialWorkspace.IsEnabled=allowed;MessageWorkspace.IsEnabled=allowed;SearchBox.IsEnabled=allowed;ActivityList.IsEnabled=allowed;NewMessageButton.IsEnabled=allowed;foreach(var child in Navigation.Children)if(child is Button b)b.IsEnabled=allowed||Equals(b.ToolTip,"About")||Equals(b.ToolTip,"Calls");if(!allowed){DialInput.Clear();MessageDraft.Clear();RecipientBox.Clear();AccountButton.Content="Hi, sign in";CallerLabel.Text="Sign in required";}}
+ private void ApplyAccess(){bool allowed=HasSession;DialWorkspace.IsEnabled=allowed;MessageWorkspace.IsEnabled=allowed;SearchBox.IsEnabled=allowed;ActivityList.IsEnabled=allowed;NewMessageButton.IsEnabled=allowed;foreach(var child in Navigation.Children)if(child is Button b)b.IsEnabled=allowed||Equals(b.ToolTip,"About")||Equals(b.ToolTip,"Calls");if(!allowed){DialInput.Clear();MessageDraft.Clear();RecipientBox.Clear();AccountButton.Content="Hi, sign in  ▾";CallerLabel.Text="Sign in required";}}
 
 
  private System.Windows.Shapes.Path MakeIcon(string name){
@@ -190,7 +190,26 @@ public partial class MainWindow : Window {
  }
  private System.Net.Http.HttpClient? portalClient;
  private bool accountBusy;
- private void AccountClick(object sender,RoutedEventArgs e){if(!HasSession){SignInOrOut(sender,e);return;}var menu=new ContextMenu{PlacementTarget=AccountButton,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};var hour=DateTime.Now.Hour;var greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";menu.Items.Add(new MenuItem{Header=greeting+", "+ProfileValue("name")+"!",IsEnabled=false});void Item(string title,Action action){var item=new MenuItem{Header=title};item.Click+=(_,_)=>action();menu.Items.Add(item);}Item("Manage account",()=>{selectedSettings="Account";Show("Settings");});Item("Settings",()=>Navigate("Settings"));Item("Employee portal",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://portal.jpgstudiosproductionsllc.com"){UseShellExecute=true}));menu.Items.Add(new Separator());Item("Sign out",()=>SignInOrOut(sender,e));menu.IsOpen=true;}
+ private System.Windows.Controls.Primitives.Popup? accountPopup;
+ private void AccountClick(object sender,RoutedEventArgs e){
+ if(accountPopup?.IsOpen==true){accountPopup.IsOpen=false;return;}
+ bool signed=HasSession;
+ var foreground=new SolidColorBrush(darkMode?Color.FromRgb(241,245,249):Color.FromRgb(32,33,36));
+ var surface=new SolidColorBrush(darkMode?Color.FromRgb(32,43,61):Colors.White);
+ var panel=new StackPanel{Width=290,Margin=new Thickness(18)};
+ var identity=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
+ if(signed)identity.Children.Add(EmployeeAvatar(64));else{var circle=new Border{Width=64,Height=64,CornerRadius=new CornerRadius(32),Background=(Brush)FindResource("Crimson"),Child=new TextBlock{Text="?",FontSize=28,Foreground=Brushes.DarkRed,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};identity.Children.Add(circle);}
+ var hour=DateTime.Now.Hour;var greeting=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+ var first=ProfileValue("name").Split(' ',StringSplitOptions.RemoveEmptyEntries);
+ identity.Children.Add(new TextBlock{Text=signed?greeting+", "+(first.Length>0?first[0]:"")+"!":"Welcome to JPGStudios Voice",FontSize=19,FontWeight=FontWeights.SemiBold,Foreground=foreground,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
+ identity.Children.Add(new TextBlock{Text=signed?ProfileValue("email"):"Sign in with your company account.",Foreground=foreground,FontSize=12,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center});
+ panel.Children.Add(identity);panel.Children.Add(new Separator{Margin=new Thickness(0,16,0,8)});
+ void Item(string title,Action action,bool primary=false){var button=ButtonFor(title,()=>{if(accountPopup!=null)accountPopup.IsOpen=false;action();});button.Background=primary?(Brush)FindResource("Crimson"):surface;button.Foreground=primary?Brushes.DarkRed:foreground;button.Padding=new Thickness(14,11,14,11);panel.Children.Add(button);}
+ if(signed){Item("Manage account",()=>{selectedSettings="Account";Show("Settings");});Item("Settings",()=>Navigate("Settings"));Item("Employee portal",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://portal.jpgstudiosproductionsllc.com"){UseShellExecute=true}));panel.Children.Add(new Separator{Margin=new Thickness(0,8,0,8)});Item("Sign out",()=>SignInOrOut(sender,e),true);}else{Item("Sign in",()=>SignInOrOut(sender,e),true);}
+ panel.Children.Add(new TextBlock{Text="JPGStudios Productions LLC",FontSize=11,Foreground=foreground,Opacity=.7,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,14,0,0)});
+ var frame=new Border{Background=surface,CornerRadius=new CornerRadius(20),BorderBrush=new SolidColorBrush(Color.FromRgb(180,190,205)),BorderThickness=new Thickness(1),Margin=new Thickness(12),Child=panel,Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=22,ShadowDepth=4,Opacity=.22}};
+ accountPopup=new System.Windows.Controls.Primitives.Popup{PlacementTarget=AccountButton,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,HorizontalOffset=Math.Min(0,AccountButton.ActualWidth-340),AllowsTransparency=true,StaysOpen=false,PopupAnimation=motionEnabled?System.Windows.Controls.Primitives.PopupAnimation.Fade:System.Windows.Controls.Primitives.PopupAnimation.None,Child=frame};accountPopup.IsOpen=true;
+ }
  private async void SignInOrOut(object sender,RoutedEventArgs e){
  if(accountBusy)return;
  if(sessionToken!=null){var oldClient=portalClient;portalClient=null;employeeProfile=null;employeeAvatar=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
