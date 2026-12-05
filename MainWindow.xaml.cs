@@ -10,7 +10,7 @@ public partial class MainWindow : Window {
  private Button ButtonFor(string label,Action action){var b=new Button{Content=label};b.Click+=(_,_)=>action();return b;}
  private void Text(string value,int size=16){BodyPanel.Children.Add(new TextBlock{Text=value,FontSize=size,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,14)});}
  private void Show(string name){page=name;bool messaging=name=="Messages";MessageWorkspace.Visibility=messaging?Visibility.Visible:Visibility.Collapsed;BodyPanel.Visibility=messaging?Visibility.Collapsed:Visibility.Visible;DialWorkspace.Visibility=messaging?Visibility.Collapsed:Visibility.Visible;MessageSide.Visibility=messaging?Visibility.Visible:Visibility.Collapsed;NewMessageButton.Visibility=messaging?Visibility.Visible:Visibility.Collapsed;PageTitle.Text=name;ListTitle.Text=name;for(int i=0;i<Navigation.Children.Count;i++)if(Navigation.Children[i] is Button b)b.Background=pages[i].Name==name?(Brush)FindResource("Crimson"):new SolidColorBrush(Colors.Transparent);RefreshList();BodyPanel.Children.Clear();switch(name){case "Calls":Text("Welcome to JPGStudios Voice",18);Text("Connect your account to see your calls.",14);break;case "Messages":break;case "Settings":BuildSettings();break;case "About":Text("JPGStudios Voice",26);Text("Version 0.1.0 Alpha");Text("Developed by JPGStudios Productions LLC.");break;default:Text("No synchronized data available",24);Text("Connect your company account to get started.");break;}AnimateIn(messaging?MessageWorkspace:BodyPanel,240,7);AnimateIn(ActivityList,200,4);AnimateIn(messaging?MessageSide:DialWorkspace,220,4);}
- private void RefreshList(){if(ActivityList==null)return;if(page=="Settings"){ActivityList.Children.Clear();foreach(var item in new[]{"Account","Audio devices","Calling","Messaging","Notifications","Appearance","Connection"}){var button=ButtonFor(item,()=>{if(settingsSections.TryGetValue(item,out var target))target.BringIntoView();});ActivityList.Children.Add(button);}return;}ActivityList.Children.Clear();ActivityList.Children.Add(new TextBlock{Text=string.IsNullOrWhiteSpace(SearchBox?.Text)?"No synchronized "+page.ToLowerInvariant()+" yet.":"No matching local records.",TextWrapping=TextWrapping.Wrap,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(4,8,4,8)});}
+ private void RefreshList(){if(ActivityList==null)return;if(page=="Settings"){ActivityList.Children.Clear();foreach(var item in new[]{"Account","Audio devices","Calling","Messaging","Notifications","Appearance","Connection"}){var button=ButtonFor(item,()=>{SelectSettings(item);});button.Background=item==selectedSettings?(Brush)FindResource("Crimson"):Brushes.Transparent;ActivityList.Children.Add(button);}return;}ActivityList.Children.Clear();ActivityList.Children.Add(new TextBlock{Text=string.IsNullOrWhiteSpace(SearchBox?.Text)?"No synchronized "+page.ToLowerInvariant()+" yet.":"No matching local records.",TextWrapping=TextWrapping.Wrap,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(4,8,4,8)});}
  private void NewMessage(object sender,RoutedEventArgs e){RecipientBox.Visibility=Visibility.Visible;AnimateIn(RecipientBox,180,4);RecipientBox.Focus();MessageHeading.Text="New message";MessageHint.Text="Enter a recipient and compose your draft. Sending is unavailable while offline.";}
  private void SearchChanged(object sender,TextChangedEventArgs e)=>RefreshList();
  private bool motionEnabled=true;
@@ -23,24 +23,27 @@ public partial class MainWindow : Window {
  int version=++navigationVersion;
  if(loadingOverlay!=null){loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);if(loadingOverlay.Parent is Panel old)old.Children.Remove(loadingOverlay);loadingOverlay=null;}
  if(!loadingEnabled){Show(name);return;}
- var host=MessageWorkspace.Parent as Grid;
+ var host=Content as Grid;
  if(host==null){Show(name);return;}
  var ring=new Canvas{Width=36,Height=36,RenderTransformOrigin=new Point(.5,.5),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
  ring.Children.Add(new System.Windows.Shapes.Ellipse{Width=36,Height=36,Stroke=new SolidColorBrush(Color.FromRgb(245,226,232)),StrokeThickness=2});
  var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Fill=new SolidColorBrush(Color.FromRgb(153,35,68))};Canvas.SetLeft(dot,14);Canvas.SetTop(dot,0);ring.Children.Add(dot);
  loadingRotation=new RotateTransform();ring.RenderTransform=loadingRotation;
  if(motionEnabled&&SystemParameters.ClientAreaAnimation)loadingRotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(700)){RepeatBehavior=RepeatBehavior.Forever});
- loadingOverlay=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(12),Child=ring};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);host.Children.Add(loadingOverlay);
+ loadingOverlay=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(12),Child=ring};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRowSpan(loadingOverlay,Math.Max(1,host.RowDefinitions.Count));Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count));host.Children.Add(loadingOverlay);
  System.Windows.Automation.AutomationProperties.SetName(loadingOverlay,"Loading "+name);
  await System.Threading.Tasks.Task.Delay(1000);
  if(version!=navigationVersion)return;
  loadingRotation.BeginAnimation(RotateTransform.AngleProperty,null);host.Children.Remove(loadingOverlay);loadingOverlay=null;Show(name);
  }
  private readonly System.Collections.Generic.Dictionary<string,FrameworkElement> settingsSections=new();
+ private string selectedSettings="Account";
+ private void SelectSettings(string name){selectedSettings=name;RefreshList();BodyPanel.Children.Clear();BuildSettings();AnimateIn(BodyPanel,240,7);}
  private void BuildSettings(){
  settingsSections.Clear();
- var heading=new TextBlock{Text="Settings",FontSize=26,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,18)};BodyPanel.Children.Add(heading);
+ var heading=new TextBlock{Text=selectedSettings,FontSize=26,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,18)};BodyPanel.Children.Add(heading);
  void Section(string title,string description,UIElement? control=null){
+ if(title!=selectedSettings)return;
  var stack=new StackPanel();stack.Children.Add(new TextBlock{Text=title,FontSize=17,FontWeight=FontWeights.SemiBold});stack.Children.Add(new TextBlock{Text=description,Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)});if(control!=null)stack.Children.Add(control);
  var card=new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(12),Padding=new Thickness(16),Margin=new Thickness(0,0,0,10),Child=stack};BodyPanel.Children.Add(card);settingsSections[title]=card;
  }
