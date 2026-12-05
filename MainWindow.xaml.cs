@@ -32,7 +32,7 @@ public partial class MainWindow : Window {
  try{if(preferences.TryGetValue(key,out var encrypted))password.Password=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{}
  password.PasswordChanged+=(_,_)=>{if(!HasSession)return;try{if(password.Password.Length==0)preferences.Remove(key);else preferences[key]=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(password.Password),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));SavePreferences();}catch{MessageBox.Show("Unable to encrypt SIP password.");}};panel.Children.Add(password);
  var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
- testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Connection timed out. Check server address, port, transport and firewall.";}catch(Exception ex){testStatus.Text="Connection test failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
+ testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="No SIP response within 6 seconds. Verify UDP reachability to the configured server.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
@@ -53,7 +53,13 @@ public partial class MainWindow : Window {
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
- var udp=new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);sipSocket=udp;udp.Connect(ip,port);
+ var udp=new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);sipSocket=udp;
+ var remote=new System.Net.IPEndPoint(ip,port);
+ using var route=new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,System.Net.Sockets.SocketType.Dgram,System.Net.Sockets.ProtocolType.Udp);
+ route.Connect(remote);
+ var routeLocal=(System.Net.IPEndPoint)route.LocalEndPoint!;
+ udp.Client.Bind(new System.Net.IPEndPoint(routeLocal.Address,0));
+ if(OperatingSystem.IsWindows())udp.Client.IOControl(unchecked((int)0x9800000C),new byte[4],null);
  var local=(System.Net.IPEndPoint)udp.Client.LocalEndPoint!;
  string uri="sip:"+host+":"+port, address="sip:"+ext+"@"+host, contact="sip:"+ext+"@"+local.Address+":"+local.Port, id=Guid.NewGuid().ToString("N"),tag=Guid.NewGuid().ToString("N");
  int seq=0;
@@ -62,8 +68,8 @@ public partial class MainWindow : Window {
  int n=++seq;string branch="z9hG4bK"+Guid.NewGuid().ToString("N");
  string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\n{auth}Content-Length: 0\r\n\r\n";
  using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(6));
- var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length);
- while(true){var packet=await udp.ReceiveAsync(timeout.Token);string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);if(msg.Contains("Call-ID: "+id,StringComparison.OrdinalIgnoreCase)&&msg.Contains("CSeq: "+n+" REGISTER",StringComparison.OrdinalIgnoreCase)&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
+ var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length,remote);
+ while(true){var packet=await udp.ReceiveAsync(timeout.Token);if(!packet.RemoteEndPoint.Equals(remote))continue;string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);if(msg.Contains("Call-ID: "+id,StringComparison.OrdinalIgnoreCase)&&msg.Contains("CSeq: "+n+" REGISTER",StringComparison.OrdinalIgnoreCase)&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
  }
  async System.Threading.Tasks.Task<string> Register(int expires){
  string msg=await Send(expires,"");
@@ -71,7 +77,7 @@ public partial class MainWindow : Window {
  if(!proxy&&!msg.StartsWith("SIP/2.0 401"))return msg;
  string header=proxy?"Proxy-Authenticate:":"WWW-Authenticate:";
  string challenge=Array.Find(msg.Split('\n'),s=>s.StartsWith(header,StringComparison.OrdinalIgnoreCase))??"";
- string Get(string name){var m=System.Text.RegularExpressions.Regex.Match(challenge,@"(?:^|[\s,])"+name+"\\s*=\\s*(?:\"([^\"]*)\"|([^,\\s]+))",System.Text.RegularExpressions.RegexOptions.IgnoreCase);return m.Groups[1].Success?m.Groups[1].Value:m.Groups[2].Value;}
+ string Get(string name){var m=System.Text.RegularExpressions.Regex.Match(challenge,@"(?:^|[\s,])"+name+@"\s*=\s*(?:""([^""]*)""|([^,\s]+))",System.Text.RegularExpressions.RegexOptions.IgnoreCase);return m.Groups[1].Success?m.Groups[1].Value:m.Groups[2].Value;}
  string realm=Get("realm"),nonce=Get("nonce"),qop=Get("qop"),algorithm=Get("algorithm"),opaque=Get("opaque");
  if(realm.Length==0||nonce.Length==0||(algorithm.Length>0&&!algorithm.Equals("MD5",StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException("Unsupported SIP digest challenge.");
  if(qop.Length>0&&!Array.Exists(qop.Split(','),v=>v.Trim()=="auth"))throw new InvalidOperationException("Unsupported SIP digest qop.");
@@ -128,7 +134,7 @@ public partial class MainWindow : Window {
  }
  if(selectedSettings=="Account")BodyPanel.Children.Add(BuildAccountControls());
  if(selectedSettings=="Audio devices")Section("Audio devices","Choose and test your microphone and speakers.",BuildAudioControls());
- if(selectedSettings=="Calling & messaging")Section("Calling & messaging","Saved configuration only. No telephone or messaging connection is initiated.",BuildPhoneSettings());
+ if(selectedSettings=="Calling & messaging")Section("Calling & messaging","Register your extension with FreePBX. Messaging and call audio are not yet connected.",BuildPhoneSettings());
  Section("Notifications","Call and message notifications require a connected service.");
  var options=new StackPanel();var motion=new CheckBox{Content="Enable page animations",IsChecked=motionEnabled,Margin=new Thickness(0,5,0,8)};motion.Checked+=(_,_)=>{motionEnabled=true;SavePreferences();};motion.Unchecked+=(_,_)=>{motionEnabled=false;SavePreferences();};options.Children.Add(motion);
  var loader=new CheckBox{Content="Show one-second tab loading indicator",IsChecked=loadingEnabled,Margin=new Thickness(0,5,0,8)};loader.Checked+=(_,_)=>{loadingEnabled=true;SavePreferences();};loader.Unchecked+=(_,_)=>{loadingEnabled=false;SavePreferences();};options.Children.Add(loader);
