@@ -65,6 +65,8 @@ public partial class MainWindow : Window {
  private void StopSip(){EndVoiceCall();sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
 
  private bool autoSipBusy;
+ private Action<string>? sipProgress;
+ private void ReportSipProgress(string message){sipDiagnostic=message;sipProgress?.Invoke(message);}
  private async System.Threading.Tasks.Task AutoRegisterSip(){
  if(autoSipBusy||!HasSession||sipOnline)return;
  if(string.IsNullOrWhiteSpace(preferences.GetValueOrDefault("sipHost",""))||!preferences.ContainsKey("sipSecret:"+ProfileValue("email").ToLowerInvariant()))return;
@@ -77,9 +79,9 @@ public partial class MainWindow : Window {
  bool finished=false,closed=false;
  popup.Closed+=(_,_)=>{closed=true;if(!finished)StopSip();};
  cancel.Click+=(_,_)=>popup.Close();
- try{popup.Show();var result=await TestSipConnection();if(closed)return;finished=true;status.Text=result;progress.IsIndeterminate=false;progress.Visibility=Visibility.Collapsed;cancel.Content="Close";if(sipOnline){if(page=="Calls")Show("Calls");await System.Threading.Tasks.Task.Delay(900);if(!closed)popup.Close();}}
+ try{popup.Show();sipProgress=message=>{if(!closed)status.Text=message;};var result=await TestSipConnection();if(closed)return;finished=true;status.Text=result;progress.IsIndeterminate=false;progress.Visibility=Visibility.Collapsed;cancel.Content="Close";if(sipOnline){if(page=="Calls")Show("Calls");await System.Threading.Tasks.Task.Delay(900);if(!closed)popup.Close();}}
  catch(Exception ex){if(!closed){finished=true;status.Text="Phone connection failed: "+(ex is OperationCanceledException?sipDiagnostic:ex.Message);progress.Visibility=Visibility.Collapsed;cancel.Content="Close";}}
- finally{autoSipBusy=false;}
+ finally{sipProgress=null;autoSipBusy=false;}
  }
  private async System.Threading.Tasks.Task<string> TestSipConnection(){
  if(!HasSession)return "Sign in first.";
@@ -91,7 +93,7 @@ public partial class MainWindow : Window {
  string secretKey="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  if(!preferences.TryGetValue(secretKey,out var encrypted))return "Enter your SIP password.";
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- const int timeoutSeconds=6;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
+ const int timeoutSeconds=10;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
  var ct=lifetime.Token;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
@@ -117,6 +119,7 @@ public partial class MainWindow : Window {
  string msg=await Send(expires,"");
  bool proxy=msg.StartsWith("SIP/2.0 407");
  if(!proxy&&!msg.StartsWith("SIP/2.0 401"))return msg;
+ ReportSipProgress("FreePBX responded — authenticating extension "+ext+"…");
  string header=proxy?"Proxy-Authenticate:":"WWW-Authenticate:";
  string challenge=Array.Find(msg.Split('\n'),s=>s.StartsWith(header,StringComparison.OrdinalIgnoreCase))??"";
  string Get(string name){var m=System.Text.RegularExpressions.Regex.Match(challenge,@"(?:^|[\s,])"+name+@"\s*=\s*(?:""([^""]*)""|([^,\s]+))",System.Text.RegularExpressions.RegexOptions.IgnoreCase);return m.Groups[1].Success?m.Groups[1].Value:m.Groups[2].Value;}
@@ -130,7 +133,7 @@ public partial class MainWindow : Window {
  if(opaque.Length>0)auth+=$", opaque=\"{opaque}\"";
  return await Send(expires,auth+"\r\n");
  }
- async System.Threading.Tasks.Task<string> RegisterWithRetry(){for(int attempt=0;;attempt++){try{return await Register(expiry);}catch(OperationCanceledException) when(!ct.IsCancellationRequested&&attempt<2){sipDiagnostic="No reply; automatically retrying registration";await System.Threading.Tasks.Task.Delay(750,ct);}catch(System.Net.Sockets.SocketException ex) when(attempt<2&&!ct.IsCancellationRequested&&(ex.SocketErrorCode==System.Net.Sockets.SocketError.ConnectionReset||ex.SocketErrorCode==System.Net.Sockets.SocketError.TimedOut)){await System.Threading.Tasks.Task.Delay(750,ct);}}}
+ async System.Threading.Tasks.Task<string> RegisterWithRetry(){for(int attempt=0;;attempt++){ReportSipProgress($"Connecting to {host}:{port} — attempt {attempt+1} of 3");try{var reply=await Register(expiry);if(attempt<2&&(reply.StartsWith("SIP/2.0 408")||reply.StartsWith("SIP/2.0 503"))){ReportSipProgress("Server temporarily unavailable; retrying…");await System.Threading.Tasks.Task.Delay(1500,ct);continue;}return reply;}catch(OperationCanceledException) when(!ct.IsCancellationRequested&&attempt<2){ReportSipProgress("No reply; automatically retrying…");await System.Threading.Tasks.Task.Delay(750*(attempt+1),ct);}catch(System.Net.Sockets.SocketException ex) when(attempt<2&&!ct.IsCancellationRequested&&(ex.SocketErrorCode==System.Net.Sockets.SocketError.ConnectionReset||ex.SocketErrorCode==System.Net.Sockets.SocketError.TimedOut)){ReportSipProgress("Temporary network error; retrying…");await System.Threading.Tasks.Task.Delay(750*(attempt+1),ct);}}}
  try{string result=await RegisterWithRetry();if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested||sipLifetime!=lifetime){if(sipLifetime==lifetime)StopSip();return "Session ended.";}SipStatus(true);
  _=Renew();
  return "Registered successfully — extension "+ext+" (UDP).";
