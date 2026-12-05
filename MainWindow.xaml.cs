@@ -34,11 +34,33 @@ public partial class MainWindow : Window {
  panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
  testButton.Click+=async (_,_)=>{if(!HasSession)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or no SIP response within 6 seconds.";}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
+
+ private SIPSorcery.SIP.App.SIPUserAgent? callAgent;
+ private bool callPending;
+ private void EndVoiceCall(){var agent=callAgent;callAgent=null;callPending=false;if(agent!=null){try{agent.Hangup();}catch{}try{agent.Dispose();}catch{}}if(FindName("VoiceCallButton") is Button b)b.Content="Call";}
+ private async void VoiceCallClick(object sender,RoutedEventArgs e){
+ if(callAgent!=null){EndVoiceCall();SipStatus(sipOnline);return;}
+ if(!HasSession||!sipOnline){MessageBox.Show("Register your extension first.");return;}
+ string number=DialInput.Text.Trim();
+ if(!System.Text.RegularExpressions.Regex.IsMatch(number,@"^\+?[0-9*#]+$")){MessageBox.Show("Enter a phone number or extension.");return;}
+ string host=preferences.GetValueOrDefault("sipHost",""),port=preferences.GetValueOrDefault("sipPort","26026"),user=preferences.GetValueOrDefault("sipUser","");if(string.IsNullOrWhiteSpace(user))user=preferences.GetValueOrDefault("sipExtension","");
+ try{
+ string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(preferences["sipSecret:"+ProfileValue("email").ToLowerInvariant()]),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
+ var agent=new SIPSorcery.SIP.App.SIPUserAgent();callAgent=agent;callPending=true;
+ agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
+ var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());
+ var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());
+ if(sender is Button b)b.Content="Hang up";CallerLabel.Text="Calling "+number+"…";
+ bool ok=await agent.Call("sip:"+number.Replace("#","%23")+"@"+host+":"+port,user,secret,media);
+ if(callAgent!=agent)return;callPending=false;
+ if(ok)CallerLabel.Text="In call • "+number;else{EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed or was declined.");}
+ }catch(Exception ex){EndVoiceCall();SipStatus(sipOnline);MessageBox.Show("Call failed: "+ex.Message);}
+ }
  private System.Net.Sockets.UdpClient? sipSocket;
  private System.Threading.CancellationTokenSource? sipLifetime;
  private bool sipOnline;
  private void SipStatus(bool online){sipOnline=online;CallerLabel.Text=online?"Extension "+preferences.GetValueOrDefault("sipExtension","")+" • Online":HasSession?"Signed in • Phone offline":"Sign in required";if(FindName("SipStatusLabel") is TextBlock t){t.Text=online?"● Online":"● Offline";t.Foreground=online?Brushes.SeaGreen:Brushes.DimGray;}}
- private void StopSip(){sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
+ private void StopSip(){EndVoiceCall();sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
  private async System.Threading.Tasks.Task<string> TestSipConnection(){
  if(!HasSession)return "Sign in first.";
  StopSip();
