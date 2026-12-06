@@ -22,26 +22,40 @@ public partial class MainWindow : Window {
  private void ShowCallDetails(CallEntry entry){
  if(!HasSession||page!="Calls")return;
  selectedCall=entry;BodyPanel.Children.Clear();
- Text(entry.Number,30);Text(entry.Direction+" call · "+entry.Result,16);
- Text(entry.Started.ToLocalTime().ToString("dddd, MMMM d, yyyy • h:mm:ss tt"),14);
- Text("Duration: "+TimeSpan.FromSeconds(entry.Seconds).ToString(@"hh\:mm\:ss"),14);
- var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,18,0,0)};
- var dial=ButtonFor("Call back",()=>{DialInput.Text=entry.Number;DialInput.Focus();});dial.Padding=new Thickness(20,12,20,12);dial.Margin=new Thickness(5);actions.Children.Add(dial);
- var copy=ButtonFor("Copy number",()=>Clipboard.SetText(entry.Number));copy.Padding=new Thickness(20,12,20,12);copy.Margin=new Thickness(5);actions.Children.Add(copy);
- BodyPanel.Children.Add(actions);ApplyTheme();RefreshList();AnimateIn(BodyPanel,180,4);
+ var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
+ var shell=new StackPanel{MaxWidth=460,Margin=new Thickness(24)};
+ shell.Children.Add(new TextBlock{Text="CALL DETAILS",FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=muted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,22)});
+ var avatar=new Border{Width=80,Height=80,CornerRadius=new CornerRadius(40),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="☎",FontSize=34,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+ shell.Children.Add(avatar);
+ shell.Children.Add(new TextBlock{Text=entry.Number,FontSize=34,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,14,0,6)});
+ var failed=entry.Result=="Missed"||entry.Result=="Declined";
+ shell.Children.Add(new TextBlock{Text=(entry.Direction=="Incoming"?"↙  ":"↗  ")+entry.Direction+" · "+entry.Result,FontSize=14,Foreground=failed?Brushes.Firebrick:Brushes.SeaGreen,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,24)});
+ var details=new StackPanel();
+ void Detail(string label,string value){var line=new Grid{Margin=new Thickness(0,10,0,10)};line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(100)});line.ColumnDefinitions.Add(new ColumnDefinition());line.Children.Add(new TextBlock{Text=label,Foreground=muted,FontSize=13});var v=new TextBlock{Text=value,FontSize=13,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Right};Grid.SetColumn(v,1);line.Children.Add(v);details.Children.Add(line);}
+ Detail("Date",entry.Started.ToLocalTime().ToString("dddd, MMMM d, yyyy"));
+ Detail("Time",entry.Started.ToLocalTime().ToString("h:mm:ss tt"));
+ Detail("Duration",TimeSpan.FromSeconds(entry.Seconds).ToString(@"hh\:mm\:ss"));
+ shell.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(16),Padding=new Thickness(18,8,18,8),Child=details});
+ var actions=new Grid{Margin=new Thickness(0,20,0,0)};actions.ColumnDefinitions.Add(new ColumnDefinition());actions.ColumnDefinitions.Add(new ColumnDefinition());
+ var dial=ButtonFor("☎  Call back",()=>{DialInput.Text=entry.Number;DialInput.Focus();});dial.Background=accent;dial.Foreground=new SolidColorBrush(Color.FromRgb(255,255,255));dial.HorizontalContentAlignment=HorizontalAlignment.Center;dial.Padding=new Thickness(18,14,18,14);dial.Margin=new Thickness(0,0,5,0);actions.Children.Add(dial);
+ var copy=ButtonFor("Copy number",()=>Clipboard.SetText(entry.Number));copy.Background=new SolidColorBrush(Color.FromRgb(247,249,252));copy.HorizontalContentAlignment=HorizontalAlignment.Center;copy.Padding=new Thickness(18,14,18,14);copy.Margin=new Thickness(5,0,0,0);Grid.SetColumn(copy,1);actions.Children.Add(copy);
+ shell.Children.Add(actions);BodyPanel.Children.Add(shell);RefreshList();ApplyTheme();AnimateIn(BodyPanel,180,4);
  }
  private void RenderCallHistory(){
  if(!HasSession){ActivityList.Children.Add(new TextBlock{Text="Sign in to view call history."});return;}
- var query=SearchBox?.Text??"";var entries=ReadHistory(ProfileValue("email").Trim().ToLowerInvariant());int count=0;
+ var query=SearchBox?.Text??"";var entries=ReadHistory(ProfileValue("email").Trim().ToLowerInvariant());int count=0;DateTime? previousDay=null;
  foreach(var entry in entries){
- if(!entry.Number.Contains(query,StringComparison.OrdinalIgnoreCase)&&!entry.Result.Contains(query,StringComparison.OrdinalIgnoreCase))continue;
- count++;var row=new Grid{Margin=new Thickness(10,9,10,9)};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(36)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
- row.Children.Add(new TextBlock{Text=entry.Direction=="Incoming"?"↙":"↗",FontSize=23,Foreground=entry.Result=="Missed"||entry.Result=="Declined"?Brushes.Firebrick:Brushes.SeaGreen,VerticalAlignment=VerticalAlignment.Center});
- var detail=new StackPanel();Grid.SetColumn(detail,1);row.Children.Add(detail);detail.Children.Add(new TextBlock{Text=entry.Number,FontSize=15,FontWeight=FontWeights.SemiBold});detail.Children.Add(new TextBlock{Text=entry.Direction+" · "+entry.Result+" · "+entry.Started.ToLocalTime().ToString("MMM d, h:mm tt")+(entry.Seconds>0?" · "+TimeSpan.FromSeconds(entry.Seconds).ToString(@"mm\:ss"):""),FontSize=11,TextWrapping=TextWrapping.Wrap});
- var callback=ButtonFor("☎",()=>{DialInput.Text=entry.Number;DialInput.Focus();});callback.ToolTip="Dial this number";Grid.SetColumn(callback,2);row.Children.Add(callback);
+ if(!entry.Number.Contains(query,StringComparison.OrdinalIgnoreCase)&&!entry.Result.Contains(query,StringComparison.OrdinalIgnoreCase)&&!entry.Direction.Contains(query,StringComparison.OrdinalIgnoreCase))continue;
+ var local=entry.Started.ToLocalTime();if(previousDay!=local.Date){previousDay=local.Date;ActivityList.Children.Add(new TextBlock{Text=local.Date==DateTime.Today?"Today":local.Date==DateTime.Today.AddDays(-1)?"Yesterday":local.ToString("MMMM d, yyyy"),FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(8,14,0,6)});}
+ count++;var row=new Grid{Margin=new Thickness(10,10,10,10)};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(48)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+ var failed=entry.Result=="Missed"||entry.Result=="Declined";
+ row.Children.Add(new Border{Width=38,Height=38,CornerRadius=new CornerRadius(19),Background=new SolidColorBrush(Color.FromRgb(247,249,252)),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Child=new TextBlock{Text=entry.Direction=="Incoming"?"↙":"↗",FontSize=22,Foreground=failed?Brushes.Firebrick:Brushes.SeaGreen,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+ var detail=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(detail,1);row.Children.Add(detail);detail.Children.Add(new TextBlock{Text=entry.Number,FontSize=15,FontWeight=FontWeights.SemiBold});detail.Children.Add(new TextBlock{Text=entry.Direction+" · "+entry.Result,FontSize=12,Foreground=failed?Brushes.Firebrick:new SolidColorBrush(Color.FromRgb(95,99,104)),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)});detail.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(entry.Seconds>0?" · "+TimeSpan.FromSeconds(entry.Seconds).ToString(@"mm\:ss"):""),FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(0,3,0,0)});
+ var callback=ButtonFor("☎",()=>{DialInput.Text=entry.Number;DialInput.Focus();});callback.ToolTip="Dial this number";callback.Background=Brushes.Transparent;callback.Padding=new Thickness(10);callback.HorizontalContentAlignment=HorizontalAlignment.Center;callback.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(callback,2);row.Children.Add(callback);
  var normal=entry==selectedCall?new SolidColorBrush(Color.FromArgb(45,153,35,68)):Brushes.Transparent;
  var hover=new SolidColorBrush(Color.FromArgb(24,128,128,128));
- var card=new Border{Child=row,CornerRadius=new CornerRadius(12),Background=normal,Margin=new Thickness(0,2,0,2),Cursor=System.Windows.Input.Cursors.Hand,Focusable=true};
+ var card=new Border{Child=row,CornerRadius=new CornerRadius(14),Background=normal,Margin=new Thickness(0,3,0,3),Cursor=System.Windows.Input.Cursors.Hand,Focusable=true};
  card.MouseEnter+=(_,_)=>card.Background=hover;card.MouseLeave+=(_,_)=>card.Background=normal;
  card.MouseLeftButtonUp+=(_,e)=>{if(callback.IsMouseOver)return;ShowCallDetails(entry);e.Handled=true;};
  card.KeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&card.IsKeyboardFocused){ShowCallDetails(entry);e.Handled=true;}};
