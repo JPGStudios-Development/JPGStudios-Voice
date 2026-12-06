@@ -4,7 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 namespace JPGStudios.Voice;
 public partial class MainWindow : Window {
- private string page="Calls",draft="";
+ private string page="Calls";
  private readonly (string Name,string Icon)[] pages=[("Calls","☎"),("Messages","✉"),("Voicemail","◎"),("Contacts","♙"),("Settings","⚙"),("About","ⓘ")];
  public MainWindow(){InitializeComponent();VoiceCallButton.Template=PhoneButtonTemplate();DialInput.TextChanged+=(_,_)=>{FormatDialInput();RefreshVoiceCallButton();};DialInput.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&VoiceCallButton.IsEnabled){e.Handled=true;VoiceCallClick(VoiceCallButton,new RoutedEventArgs());}};LoadPreferences();foreach(var p in pages){var b=ButtonFor(p.Icon,()=>Navigate(p.Name));b.ToolTip=p.Name;b.Content=MakeIcon(p.Name);b.FontSize=20;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Padding=new Thickness(6,9,6,9);Navigation.Children.Add(b);}foreach(char digit in "123456789*0#"){var b=ButtonFor(digit.ToString(),()=>{if(HasSession)DialInput.Text+=digit;});b.FontSize=26;b.Template=PhoneButtonTemplate();b.Background=new SolidColorBrush(Color.FromRgb(247,249,252));var label=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};label.Children.Add(new TextBlock{Text=digit.ToString(),FontSize=26,FontWeight=FontWeights.Medium,TextAlignment=TextAlignment.Center});label.Children.Add(new TextBlock{Text=digit switch {'2'=>"ABC",'3'=>"DEF",'4'=>"GHI",'5'=>"JKL",'6'=>"MNO",'7'=>"PQRS",'8'=>"TUV",'9'=>"WXYZ",_=>" "},FontSize=9,Margin=new Thickness(0,2,0,0),Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),TextAlignment=TextAlignment.Center});b.Content=label;b.HorizontalContentAlignment=HorizontalAlignment.Center;b.Margin=new Thickness(4);b.Padding=new Thickness(6,5,6,5);b.MinHeight=52;Keypad.Children.Add(b);}Show("Calls");ApplyAccess();ApplyTheme();UpdateAccountHeader();Loaded+=async (_,_)=>{if(startupShown)return;startupShown=true;var boot=CreateServiceOverlay("Starting JPGStudios Voice","Loading preferences and restoring your account…",out var bootHeading,out var bootStatus,out var bootProgress,out var bootButton);var clock=System.Diagnostics.Stopwatch.StartNew();try{await RestoreRememberedSession();if(HasSession&&!sipOnline&&!autoSipBusy&&!startupSipAttempted)await AutoRegisterSip();bootHeading.Text="JPGStudios Voice";bootStatus.Text=HasSession?(sipOnline?"Phone connected. Preparing workspace…":"Preparing workspace — phone offline."):"Ready to sign in.";bootProgress.IsIndeterminate=false;bootProgress.Value=100;await System.Threading.Tasks.Task.Delay(Math.Max(0,10000-(int)clock.ElapsedMilliseconds));}finally{RemoveServiceOverlay(boot);}};}
  private Button ButtonFor(string label,Action action){var b=new Button{Content=label};b.Click+=(_,_)=>action();return b;}
@@ -431,14 +431,14 @@ public partial class MainWindow : Window {
  group.Children.Add(combo);return combo;
  }
  try{
- var mic=Devices("Microphone (input)",NAudio.Wave.WaveInEvent.DeviceCount,i=>NAudio.Wave.WaveInEvent.GetCapabilities(i).ProductName,inputDevice,i=>inputDevice=i);
+ var mic=Devices("Microphone (input)",NAudio.Wave.WaveIn.DeviceCount,i=>NAudio.Wave.WaveIn.GetCapabilities(i).ProductName,inputDevice,i=>inputDevice=i);
  group.Children.Add(new TextBlock{Text="Input level",Foreground=Brushes.DimGray,FontSize=12});
  var meter=new ProgressBar{Style=(Style)FindResource("AudioMeter"),Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};group.Children.Add(meter);
  var testMic=new Button{Content="Test microphone (5 seconds)",IsEnabled=mic.IsEnabled};TestStyle(testMic);group.Children.Add(testMic);
  testMic.Click+=async (_,_)=>{
  testMic.IsEnabled=false;mic.IsEnabled=false;
  try{
- using var capture=new NAudio.Wave.WaveInEvent{DeviceNumber=mic.SelectedIndex,WaveFormat=new NAudio.Wave.WaveFormat(16000,16,1),BufferMilliseconds=100};
+ using var capture=new NAudio.Wave.WaveIn{DeviceNumber=mic.SelectedIndex,WaveFormat=new NAudio.Wave.WaveFormat(16000,16,1),BufferMilliseconds=100};
  capture.DataAvailable+=(_,e)=>{int peak=0;for(int i=0;i+1<e.BytesRecorded;i+=2)peak=Math.Max(peak,Math.Abs((int)BitConverter.ToInt16(e.Buffer,i)));Dispatcher.BeginInvoke(new Action(()=>meter.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty,new DoubleAnimation(meter.Value,peak*100.0/32768,TimeSpan.FromMilliseconds(90)))));};
  status.Text="Speak normally. Watch the input level.";capture.StartRecording();await System.Threading.Tasks.Task.Delay(5000);capture.StopRecording();status.Text="Microphone test finished.";
  }catch(Exception ex){status.Text="Microphone test failed: "+ex.Message;}finally{meter.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty,null);meter.Value=0;testMic.IsEnabled=true;mic.IsEnabled=true;}
@@ -451,7 +451,7 @@ public partial class MainWindow : Window {
  testSpeaker.Click+=async (_,_)=>{
  testSpeaker.IsEnabled=false;speaker.IsEnabled=false;
  try{
- using var output=new NAudio.Wave.WaveOutEvent{DeviceNumber=speaker.SelectedIndex};
+ using var output=new NAudio.Wave.WaveOut{DeviceNumber=speaker.SelectedIndex};
  var tone=new NAudio.Wave.SampleProviders.SignalGenerator(44100,1){Frequency=440,Gain=testVolume,Type=NAudio.Wave.SampleProviders.SignalGeneratorType.Sin};
  output.Init(new NAudio.Wave.SampleProviders.SampleToWaveProvider(tone));output.Play();status.Text="Playing test tone...";await System.Threading.Tasks.Task.Delay(1500);output.Stop();status.Text="Speaker test finished. Did you hear the tone?";
  }catch(Exception ex){status.Text="Speaker test failed: "+ex.Message;}finally{testSpeaker.IsEnabled=true;speaker.IsEnabled=true;}
