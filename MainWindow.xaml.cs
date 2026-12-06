@@ -214,18 +214,33 @@ public partial class MainWindow : Window {
  private void ReportSipProgress(string message){sipDiagnostic=message;sipProgress?.Invoke(message);}
  private bool startupShown;
  private Grid CreateServiceOverlay(string title,string message,out TextBlock heading,out TextBlock status,out ProgressBar progress,out Button action){
- var root=(Grid)Content;var ink=Brushes.Black;var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
- var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
- var overlay=new Grid{Background=darkMode?new SolidColorBrush(Color.FromRgb(16,16,16)):new SolidColorBrush(Color.FromRgb(247,249,252)),Focusable=true};
+ var root=(Grid)Content;
+ var ink=new SolidColorBrush(darkMode?Color.FromRgb(245,245,245):Color.FromRgb(32,33,36));
+ var accent=new SolidColorBrush(darkMode?Color.FromRgb(96,165,250):Color.FromRgb(37,99,235));
+ var muted=new SolidColorBrush(darkMode?Color.FromRgb(180,180,180):Color.FromRgb(95,99,104));
+ var track=new SolidColorBrush(darkMode?Color.FromRgb(48,48,48):Color.FromRgb(229,231,235));
+ var overlay=new Grid{Background=new SolidColorBrush(darkMode?Color.FromRgb(16,16,16):Color.FromRgb(247,249,252)),Focusable=true};
  Grid.SetRowSpan(overlay,Math.Max(1,root.RowDefinitions.Count));Grid.SetColumnSpan(overlay,Math.Max(1,root.ColumnDefinitions.Count));Panel.SetZIndex(overlay,10000);root.Children.Add(overlay);
  var panel=new StackPanel{Width=360,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};overlay.Children.Add(panel);
- panel.Children.Add(new Border{Width=72,Height=72,CornerRadius=new CornerRadius(36),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,20),Child=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
- panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=30,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,24)});
- heading=new TextBlock{Text=title,FontSize=19,FontWeight=FontWeights.Medium,Foreground=ink,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(heading);
- status=new TextBlock{Text=message,Foreground=muted,FontSize=13,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,24)};panel.Children.Add(status);
- progress=new ProgressBar{Height=4,Maximum=100,IsIndeterminate=true,Foreground=accent,Background=new SolidColorBrush(Color.FromRgb(225,225,225)),BorderThickness=new Thickness(0),Margin=new Thickness(28,0,28,0)};panel.Children.Add(progress);
- action=new Button{Content="Cancel",Visibility=Visibility.Collapsed,Margin=new Thickness(90,24,90,0),Template=PhoneButtonTemplate(),Padding=new Thickness(12),Background=Brushes.White,Foreground=Brushes.Black,HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(action);
- ApplyTheme();
+ var emblem=new Grid{Width=112,Height=112,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,24)};
+ var ring=new Grid{RenderTransformOrigin=new Point(.5,.5)};
+ ring.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=track,StrokeThickness=3,Margin=new Thickness(5)});
+ ring.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M 56,5 A 51,51 0 0 1 107,56"),Stroke=accent,StrokeThickness=3,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+ var rotation=new RotateTransform();ring.RenderTransform=rotation;emblem.Children.Add(ring);
+ if(motionEnabled&&SystemParameters.ClientAreaAnimation)rotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(1200)){RepeatBehavior=RepeatBehavior.Forever});
+ overlay.Unloaded+=(_,_)=>rotation.BeginAnimation(RotateTransform.AngleProperty,null);
+ var glyph=MakeIcon("Calls");glyph.Width=34;glyph.Height=34;glyph.Stroke=accent;glyph.HorizontalAlignment=HorizontalAlignment.Center;glyph.VerticalAlignment=VerticalAlignment.Center;
+ emblem.Children.Add(new Border{Width=82,Height=82,CornerRadius=new CornerRadius(41),Background=new SolidColorBrush(darkMode?Color.FromRgb(23,44,73):Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Child=glyph});panel.Children.Add(emblem);
+ panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=32,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center});
+ panel.Children.Add(new TextBlock{Text="YOUR COMPANY PHONE",FontSize=11,Foreground=muted,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,6,0,30)});
+ heading=new TextBlock{Text=title,FontSize=20,FontWeight=FontWeights.Medium,Foreground=ink,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(heading);
+ status=new TextBlock{Text=message,Foreground=muted,FontSize=13,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(12,10,12,22)};panel.Children.Add(status);
+ progress=new ProgressBar{Height=6,Maximum=100,IsIndeterminate=true,Foreground=accent,Background=track,BorderThickness=new Thickness(0),Margin=new Thickness(36,0,36,0)};
+ progress.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ProgressBar'><Border Background='{TemplateBinding Background}' CornerRadius='3' ClipToBounds='True'><Grid x:Name='PART_Track'><Border x:Name='PART_Indicator' Background='{TemplateBinding Foreground}' CornerRadius='3' HorizontalAlignment='Left'/></Grid></Border></ControlTemplate>");
+ // The animated emblem indicates ongoing work; the bar displays completion when known.
+ progress.Visibility=Visibility.Collapsed;var progressControl=progress;System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ProgressBar.IsIndeterminateProperty,typeof(ProgressBar)).AddValueChanged(progressControl,(_,_)=>progressControl.Visibility=progressControl.IsIndeterminate?Visibility.Collapsed:Visibility.Visible);panel.Children.Add(progress);
+ action=new Button{Content="Cancel",Visibility=Visibility.Collapsed,Margin=new Thickness(100,24,100,0),Template=PhoneButtonTemplate(),Padding=new Thickness(12),Background=track,Foreground=ink,HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(action);
+ var footer=new TextBlock{Text="JPGStudios Productions LLC  •  v0.1.0 Alpha",Foreground=muted,FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,24)};overlay.Children.Add(footer);
  overlay.Focus();return overlay;
  }
  private void RemoveServiceOverlay(Grid overlay){if(overlay.Parent is Grid root)root.Children.Remove(overlay);}
