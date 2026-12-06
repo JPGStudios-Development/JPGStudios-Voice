@@ -311,12 +311,22 @@ public partial class MainWindow : Window {
  if(!loadingEnabled){Show(name);return;}
  var host=Content as Grid;
  if(host==null){Show(name);return;}
- var ring=new Canvas{Width=36,Height=36,RenderTransformOrigin=new Point(.5,.5),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
- ring.Children.Add(new System.Windows.Shapes.Ellipse{Width=36,Height=36,Stroke=new SolidColorBrush(Color.FromRgb(245,226,232)),StrokeThickness=2});
- var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Fill=new SolidColorBrush(Color.FromRgb(153,35,68))};Canvas.SetLeft(dot,14);Canvas.SetTop(dot,0);ring.Children.Add(dot);
+ var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var ink=darkMode?new SolidColorBrush(Color.FromRgb(241,245,249)):new SolidColorBrush(Color.FromRgb(32,33,36));
+ var muted=darkMode?new SolidColorBrush(Color.FromRgb(182,194,210)):new SolidColorBrush(Color.FromRgb(95,99,104));
+ var ring=new Grid{Width=64,Height=64,RenderTransformOrigin=new Point(.5,.5),HorizontalAlignment=HorizontalAlignment.Center};
+ ring.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=new SolidColorBrush(Color.FromArgb(40,153,35,68)),StrokeThickness=4,Margin=new Thickness(4)});
+ ring.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M 32,6 A 26,26 0 0 1 58,32"),Stroke=accent,StrokeThickness=4,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
  loadingRotation=new RotateTransform();ring.RenderTransform=loadingRotation;
- if(motionEnabled&&SystemParameters.ClientAreaAnimation)loadingRotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(700)){RepeatBehavior=RepeatBehavior.Forever});
- loadingOverlay=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(12),Child=ring};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRow(loadingOverlay,1);Grid.SetColumn(loadingOverlay,1);Grid.SetRowSpan(loadingOverlay,Math.Max(1,host.RowDefinitions.Count-1));Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count-1));host.Children.Add(loadingOverlay);
+ if(motionEnabled&&SystemParameters.ClientAreaAnimation)loadingRotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(850)){RepeatBehavior=RepeatBehavior.Forever});
+ var content=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Width=240};
+ content.Children.Add(ring);
+ content.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,20,0,6)});
+ content.Children.Add(new TextBlock{Text="Opening "+name.ToLowerInvariant()+"…",FontSize=13,Foreground=muted,TextAlignment=TextAlignment.Center});
+ var progress=new ProgressBar{Height=4,Minimum=0,Maximum=100,Value=0,Foreground=accent,Background=new SolidColorBrush(Color.FromArgb(30,153,35,68)),Margin=new Thickness(24,20,24,0)};
+ content.Children.Add(progress);
+ if(motionEnabled&&SystemParameters.ClientAreaAnimation)progress.BeginAnimation(ProgressBar.ValueProperty,new DoubleAnimation(0,100,TimeSpan.FromMilliseconds(1000)));else progress.Value=100;
+ loadingOverlay=new Border{Background=darkMode?new SolidColorBrush(Color.FromRgb(32,43,61)):Brushes.White,CornerRadius=new CornerRadius(16),Margin=new Thickness(0,0,0,0),Child=content};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRow(loadingOverlay,1);Grid.SetColumn(loadingOverlay,1);Grid.SetRowSpan(loadingOverlay,1);Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count-1));host.Children.Add(loadingOverlay);
  System.Windows.Automation.AutomationProperties.SetName(loadingOverlay,"Loading "+name);
  await System.Threading.Tasks.Task.Delay(1000);
  if(version!=navigationVersion)return;
