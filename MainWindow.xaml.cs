@@ -170,7 +170,7 @@ public partial class MainWindow : Window {
  bool resolved=false;
  void Dismiss(){resolved=true;StopPhoneEffect();if(incomingWindow==popup){incomingWindow=null;popup.Close();}}
  popup.Closed+=(_,_)=>{if(incomingWindow==popup)incomingWindow=null;StopPhoneEffect();if(!resolved){resolved=true;uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.Decline,null,null);}};
- uas.CallCancelled+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(!resolved)Dismiss();}));
+ uas.CallCancelled+=delegate { Dispatcher.BeginInvoke(new Action(()=>{if(!resolved)Dismiss();})); };
  decline.Click+=(_,_)=>popup.Close();
  answer.Click+=async (_,_)=>{if(resolved)return;Dismiss();callAgent=agent;callPending=false;try{var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());activeAudio=audio;var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());ShowActiveCall(number);RefreshVoiceCallButton();await agent.Answer(uas,media);if(callAgent==agent){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}}catch(Exception ex){EndVoiceCall();MessageBox.Show("Unable to answer: "+ex.Message);}};
  agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
