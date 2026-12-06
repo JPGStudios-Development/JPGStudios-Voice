@@ -15,5 +15,5 @@
 <StackPanel Grid.Row="2" x:Name="KeypadPanel"><Separator Background="#E5E9EF" Margin="0,0,0,8"/><UniformGrid x:Name="Keypad" Columns="3"/><Button Content="⌫  Delete" ToolTip="Backspace" Click="Backspace" Background="#F7F9FC" HorizontalContentAlignment="Center" Padding="8,6" Margin="4,6,4,2"/></StackPanel>
 <Button Grid.Row="3" x:Name="KeypadToggle" Content="⌄  Hide keypad" Click="ToggleKeypad" Background="Transparent" HorizontalContentAlignment="Center" Padding="8,6" Foreground="#2563EB" Margin="0,6,0,0"/>
 </Grid><StackPanel x:Name="MessageSide" Visibility="Collapsed"><TextBlock Text="Calling is not available" Margin="4,12"/><Separator Background="#E5E9EF"/></StackPanel></Grid></Border>
-<DockPanel Grid.Row="2" Grid.ColumnSpan="4" Margin="8,6,8,0"><TextBlock DockPanel.Dock="Right" Text="v0.1.0 Alpha" Foreground="#A52A49" FontSize="12"/><TextBlock Text="© 2026 JPGStudios Productions LLC" Foreground="#59636F" FontSize="12"/></DockPanel>
+<DockPanel Grid.Row="2" Grid.ColumnSpan="4" Margin="8,6,8,0"><TextBlock DockPanel.Dock="Right" Text="v0.1.0 Alpha" Foreground="#2563EB" FontSize="12"/><TextBlock Text="© 2026 JPGStudios Productions LLC" Foreground="#59636F" FontSize="12"/></DockPanel>
 </Grid></Window>
