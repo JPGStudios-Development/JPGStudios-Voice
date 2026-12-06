@@ -144,16 +144,16 @@ public partial class MainWindow : Window {
  var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
  var ips=await System.Net.Dns.GetHostAddressesAsync(host,lifetime.Token);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
- using var probe=new System.Net.Sockets.UdpClient();probe.Connect(ip,port);var local=((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Address;
+ using var probe=new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);probe.Client.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any,0));probe.Connect(new System.Net.IPEndPoint(ip,port));var local=((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Address;
  var transport=new SIPSorcery.SIP.SIPTransport();phoneTransport=transport;
- transport.AddSIPChannel(new SIPSorcery.SIP.SIPUDPChannel(new System.Net.IPEndPoint(local,0)));
+ transport.AddSIPChannel(new SIPSorcery.SIP.SIPUDPChannel(new System.Net.IPEndPoint(System.Net.IPAddress.Any,0)));
  var listener=new SIPSorcery.SIP.App.SIPUserAgent(transport,null);incomingListener=listener;
  listener.OnIncomingCall+=(ua,req)=>Dispatcher.BeginInvoke(new Action(()=>ReceivePhoneCall(ua,req)));
  var registration=new SIPSorcery.SIP.App.SIPRegistrationUserAgent(transport,user,secret,host+":"+port,120);phoneRegistration=registration;
  var completion=new System.Threading.Tasks.TaskCompletionSource<string>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
  registration.RegistrationSuccessful+=(uri,response)=>Dispatcher.BeginInvoke(new Action(()=>{if(phoneRegistration==registration){SipStatus(true);completion.TrySetResult("Registered successfully — extension "+ext+" (UDP).");}}));
  registration.RegistrationFailed+=(uri,response,error)=>Dispatcher.BeginInvoke(new Action(()=>{if(phoneRegistration==registration){SipStatus(false);completion.TrySetResult("Registration failed: "+error);}}));
- ReportSipProgress("Contacting FreePBX…");registration.Start();
+ ReportSipProgress($"Contacting FreePBX at {ip}:{port} — UDP route {local}");registration.Start();
  try{var result=await completion.Task.WaitAsync(TimeSpan.FromSeconds(15),lifetime.Token);if(!sipOnline&&phoneRegistration==registration)StopSip();return result;}catch{if(phoneRegistration==registration)StopSip();throw;}
  }
  private SIPSorcery.SIP.SIPTransport? phoneTransport;
