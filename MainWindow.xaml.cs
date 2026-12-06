@@ -104,7 +104,7 @@ public partial class MainWindow : Window {
  private bool ValidDialNumber(string number)=>System.Text.RegularExpressions.Regex.IsMatch(number,@"^(?:[0-9]{4}|[0-9]{10}|1[0-9]{10}|\+[1-9][0-9]{7,14}|911|[2-9]11|\*[0-9]{2,5}#?)$");
  private void RefreshVoiceCallButton(){if(FindName("VoiceCallButton") is Button b){bool ready=callAgent!=null||(HasSession&&sipOnline&&ValidDialNumber(DialNumber()));b.IsEnabled=ready;b.Background=ready?new SolidColorBrush(Color.FromRgb(153,35,68)):new SolidColorBrush(Color.FromRgb(229,231,235));b.Foreground=ready?Brushes.White:Brushes.Gray;}}
  private void SipStatus(bool online){sipOnline=online;RefreshVoiceCallButton();CallerLabel.Text=online?"Extension "+preferences.GetValueOrDefault("sipExtension","")+" • Online":HasSession?"Signed in • Phone offline":"Sign in required";if(FindName("SipStatusLabel") is TextBlock t){t.Text=online?"● Online":"● Offline";t.Foreground=online?Brushes.SeaGreen:Brushes.DimGray;}}
- private void StopSip(){incomingWindow?.Close();EndVoiceCall();phoneRegistration?.Stop();phoneRegistration=null;incomingListener=null;phoneTransport?.Shutdown();phoneTransport=null;sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
+ private void StopSip(){declineIncoming?.Invoke();EndVoiceCall();phoneRegistration?.Stop();phoneRegistration=null;incomingListener=null;phoneTransport?.Shutdown();phoneTransport=null;sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
 
  private bool autoSipBusy;
  private bool startupSipAttempted;
@@ -165,27 +165,38 @@ public partial class MainWindow : Window {
  private SIPSorcery.SIP.SIPTransport? phoneTransport;
  private SIPSorcery.SIP.App.SIPRegistrationUserAgent? phoneRegistration;
  private SIPSorcery.SIP.App.SIPUserAgent? incomingListener;
- private Window? incomingWindow;
+ private Action? declineIncoming;
  private void ReceivePhoneCall(SIPSorcery.SIP.App.SIPUserAgent agent,SIPSorcery.SIP.SIPRequest request){
  if(agent!=incomingListener)return;
  var uas=agent.AcceptCall(request);
- if(!HasSession||!sipOnline||callAgent!=null||incomingWindow!=null){uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.BusyHere,null,null);return;}
+ if(!HasSession||!sipOnline||callAgent!=null||declineIncoming!=null){uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.BusyHere,null,null);return;}
  string number=request.Header.From.FromURI.User??"Unknown caller";
- var panel=new StackPanel{Margin=new Thickness(30)};
- panel.Children.Add(new TextBlock{Text="Incoming call",FontSize=18,TextAlignment=TextAlignment.Center});
- panel.Children.Add(new TextBlock{Text=number,FontSize=28,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,24)});
- var buttons=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};panel.Children.Add(buttons);
- var decline=new Button{Content="Decline",Background=Brushes.Firebrick,Foreground=Brushes.White,Padding=new Thickness(12),Margin=new Thickness(4),Template=PhoneButtonTemplate()};
- var answer=new Button{Content="Answer",Background=Brushes.SeaGreen,Foreground=Brushes.White,Padding=new Thickness(12),Margin=new Thickness(4),Template=PhoneButtonTemplate()};buttons.Children.Add(decline);buttons.Children.Add(answer);
- var popup=new Window{Title="JPGStudios Voice — Incoming call",Owner=this,Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel,Topmost=true};incomingWindow=popup;
+ string name=request.Header.From.FromName;
+ if(string.IsNullOrWhiteSpace(name))name=number;
+ if(DialWorkspace.Parent is not Grid parent){uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.BusyHere,null,null);return;}
+ DialWorkspace.Visibility=Visibility.Collapsed;MessageSide.Visibility=Visibility.Collapsed;
+ var panel=new Grid{Background=darkMode?new SolidColorBrush(Color.FromRgb(32,43,61)):Brushes.White};activeCallPanel=panel;parent.Children.Add(panel);
+ panel.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});panel.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+ var identity=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12)};panel.Children.Add(identity);
+ identity.Children.Add(new Border{Width=112,Height=112,CornerRadius=new CornerRadius(56),Background=new SolidColorBrush(Color.FromRgb(232,237,244)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="\uE77B",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=48,Foreground=Brushes.DimGray,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+ identity.Children.Add(new TextBlock{Text=name,FontSize=26,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,24,0,8)});
+ if(name!=number)identity.Children.Add(new TextBlock{Text=number,TextAlignment=TextAlignment.Center});
+ identity.Children.Add(new TextBlock{Text="Incoming call",TextAlignment=TextAlignment.Center,Margin=new Thickness(0,8,0,0)});
+ var controls=new StackPanel{Margin=new Thickness(12,0,12,24)};Grid.SetRow(controls,1);panel.Children.Add(controls);
+ Button Make(string label,string glyph,Brush background,bool enabled){var button=new Button{Content=new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=24},ToolTip=label,Background=background,Foreground=enabled?Brushes.White:Brushes.Gray,IsEnabled=enabled,Height=60,Margin=new Thickness(4),Template=PhoneButtonTemplate()};return button;}
+ var gray=new SolidColorBrush(Color.FromRgb(232,237,244));
+ controls.Children.Add(new Button{Content="Hold",IsEnabled=false,Height=40,Background=gray,Template=PhoneButtonTemplate(),Margin=new Thickness(4)});
+ var disabled=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};controls.Children.Add(disabled);disabled.Children.Add(Make("Keypad","\uE75F",gray,false));disabled.Children.Add(Make("Mute","\uE720",gray,false));
+ var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,20,0,0)};controls.Children.Add(buttons);
+ var decline=Make("Decline","\uE137",Brushes.Firebrick,true);var answer=Make("Answer","\uE717",Brushes.SeaGreen,true);decline.Width=76;answer.Width=76;buttons.Children.Add(decline);buttons.Children.Add(answer);
  bool resolved=false;
- void Dismiss(){resolved=true;StopPhoneEffect();if(incomingWindow==popup){incomingWindow=null;popup.Close();}}
- popup.Closed+=(_,_)=>{if(incomingWindow==popup)incomingWindow=null;StopPhoneEffect();if(!resolved){resolved=true;uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.Decline,null,null);}};
+ void Dismiss(){resolved=true;declineIncoming=null;StopPhoneEffect();CloseActiveCall();}
+ declineIncoming=()=>{if(resolved)return;Dismiss();uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.Decline,null,null);};
  uas.CallCancelled+=delegate { Dispatcher.BeginInvoke(new Action(()=>{if(!resolved)Dismiss();})); };
- decline.Click+=(_,_)=>popup.Close();
- answer.Click+=async (_,_)=>{if(resolved)return;Dismiss();callAgent=agent;callPending=false;try{var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());activeAudio=audio;var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());ShowActiveCall(number);RefreshVoiceCallButton();await agent.Answer(uas,media);if(callAgent==agent){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}}catch(Exception ex){EndVoiceCall();MessageBox.Show("Unable to answer: "+ex.Message);}};
+ decline.Click+=(_,_)=>declineIncoming?.Invoke();
+ answer.Click+=async (_,_)=>{if(resolved)return;Dismiss();callAgent=agent;callPending=false;try{var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());activeAudio=audio;var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());ShowActiveCall(number);RefreshVoiceCallButton();if(await agent.Answer(uas,media)){if(callAgent==agent){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}}else if(callAgent==agent)EndVoiceCall();}catch(Exception ex){EndVoiceCall();MessageBox.Show("Unable to answer: "+ex.Message);}};
  agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
- PlayPhoneEffect(preferences.GetValueOrDefault("ringtone","Office 1.mp3"),true);popup.Show();
+ PlayPhoneEffect(preferences.GetValueOrDefault("ringtone","Office 1.mp3"),true);
  }
   private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject,System.Collections.Generic.Dictionary<DependencyProperty,Brush>> themeOriginals=new();
  private void ApplyTheme(){void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF202B3D","#FFEEF2F7"=>"#FF111827","#FFF7F9FC"=>"#FF293548","#FF202124"=>"#FFF1F5F9","#FF000000"=>"#FFF1F5F9","#FF696969"=>"#FFB6C2D2","#FF5F6368"=>"#FFB6C2D2","#FF68717B"=>"#FFB6C2D2","#FF59636F"=>"#FFB6C2D2",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
