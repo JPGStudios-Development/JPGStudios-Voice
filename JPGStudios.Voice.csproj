@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.17763.0</TargetFramework><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Company>JPGStudios Productions LLC</Company><Product>JPGStudios Voice</Product><Version>0.1.0-alpha</Version><Copyright>Copyright © 2026 JPGStudios Productions LLC</Copyright></PropertyGroup>
 <ItemGroup><PackageReference Include="NAudio" Version="3.0.0"/><PackageReference Include="SIPSorcery" Version="10.0.21"/><PackageReference Include="SIPSorceryMedia.Windows" Version="10.0.21"/></ItemGroup><ItemGroup><None Update="SFX\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/></ItemGroup><ItemGroup><Resource Include="JPGStudios Productions LLC..png"/></ItemGroup>
-<PropertyGroup><ApplicationIcon>$(IntermediateOutputPath)Company.ico</ApplicationIcon></PropertyGroup>
+<PropertyGroup><ApplicationIcon>$(MSBuildProjectDirectory)\obj\Company.ico</ApplicationIcon></PropertyGroup>
 <Target Name="GenerateCompanyIcon" BeforeTargets="CoreCompile" Condition="'$(OS)' == 'Windows_NT'">
-<MakeDir Directories="$(IntermediateOutputPath)"/>
-<Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\GenerateCompanyIcon.ps1&quot; &quot;$(MSBuildProjectDirectory)\JPGStudios Productions LLC..png&quot; &quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Company.ico&quot;"/>
+<MakeDir Directories="$(MSBuildProjectDirectory)\obj"/>
+<Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\GenerateCompanyIcon.ps1&quot; &quot;$(MSBuildProjectDirectory)\JPGStudios Productions LLC..png&quot; &quot;$(ApplicationIcon)&quot;"/>
 </Target></Project>
