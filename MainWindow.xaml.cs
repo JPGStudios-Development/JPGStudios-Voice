@@ -147,6 +147,12 @@ public partial class MainWindow : Window {
  using var probe=new System.Net.Sockets.UdpClient();probe.Connect(ip,port);var local=((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Address;
  var transport=new SIPSorcery.SIP.SIPTransport();phoneTransport=transport;
  transport.AddSIPChannel(new SIPSorcery.SIP.SIPUDPChannel(new System.Net.IPEndPoint(local,0)));
+ transport.SIPTransportRequestReceived+=async (localEndPoint,remoteEndPoint,request)=>{
+ if(request.Method==SIPSorcery.SIP.SIPMethodsEnum.OPTIONS){
+ var response=SIPSorcery.SIP.SIPResponse.GetResponse(request,SIPSorcery.SIP.SIPResponseStatusCodesEnum.Ok,null);
+ await transport.SendResponseAsync(response);
+ }
+ };
  var listener=new SIPSorcery.SIP.App.SIPUserAgent(transport,null);incomingListener=listener;
  listener.OnIncomingCall+=(ua,req)=>Dispatcher.BeginInvoke(new Action(()=>ReceivePhoneCall(ua,req)));
  var registration=new SIPSorcery.SIP.App.SIPRegistrationUserAgent(transport,user,secret,host+":"+port,120);phoneRegistration=registration;
