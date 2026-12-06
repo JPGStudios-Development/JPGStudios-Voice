@@ -13,10 +13,10 @@ public partial class MainWindow : Window {
  private bool doNotDisturb;
  private void DndChanged(object sender,RoutedEventArgs e){doNotDisturb=DndToggle.IsChecked==true;DndToggle.ToolTip=doNotDisturb?"Do not disturb is on — incoming calls are rejected":"Do not disturb is off";SipStatus(sipOnline);}
  private void BuildEmptyWorkspace(string name){
- var muted=new SolidColorBrush(Color.FromRgb(95,99,104));var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var muted=new SolidColorBrush(Color.FromRgb(95,99,104));var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  var panel=new StackPanel{MaxWidth=420,Margin=new Thickness(24)};
  var glyph=MakeIcon(name);glyph.Width=34;glyph.Height=34;glyph.Stroke=accent;glyph.HorizontalAlignment=HorizontalAlignment.Center;glyph.VerticalAlignment=VerticalAlignment.Center;
- panel.Children.Add(new Border{Width=88,Height=88,CornerRadius=new CornerRadius(44),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Center,Child=glyph});
+ panel.Children.Add(new Border{Width=88,Height=88,CornerRadius=new CornerRadius(44),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,Child=glyph});
  panel.Children.Add(new TextBlock{Text=name=="Voicemail"?"Your voicemail": "Your company contacts",FontSize=27,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,20,0,10)});
  panel.Children.Add(new TextBlock{Text=name=="Voicemail"?"Listen to and manage voice messages here once voicemail synchronization is available.":"Your company directory will appear here once contact synchronization is available.",Foreground=muted,FontSize=14,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,20)});
  panel.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(247,249,252)),CornerRadius=new CornerRadius(14),Padding=new Thickness(16),Child=new TextBlock{Text="Synchronization not available yet",Foreground=muted,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap}});
@@ -24,10 +24,10 @@ public partial class MainWindow : Window {
  }
  private TextBlock? welcomeConnection;
  private void BuildCallsWelcome(){
- var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
  var panel=new StackPanel{MaxWidth=480,Margin=new Thickness(24)};
- var avatar=new Border{Width=76,Height=76,CornerRadius=new CornerRadius(38),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+ var avatar=new Border{Width=76,Height=76,CornerRadius=new CornerRadius(38),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
  panel.Children.Add(avatar);
  panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=26,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,18,0,8)});
  panel.Children.Add(new TextBlock{Text=HasSession?"Your company communications, all in one place.":"Sign in to access your company communications.",FontSize=14,Foreground=muted,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,24)});
@@ -55,11 +55,11 @@ public partial class MainWindow : Window {
  private void ShowCallDetails(CallEntry entry){
  if(!HasSession||page!="Calls")return;
  selectedCall=entry;BodyPanel.Children.Clear();
- var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
  var shell=new StackPanel{MaxWidth=460,Margin=new Thickness(24)};
  shell.Children.Add(new TextBlock{Text="CALL DETAILS",FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=muted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,22)});
- var avatar=new Border{Width=80,Height=80,CornerRadius=new CornerRadius(40),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="☎",FontSize=34,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+ var avatar=new Border{Width=80,Height=80,CornerRadius=new CornerRadius(40),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="☎",FontSize=34,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
  shell.Children.Add(avatar);
  shell.Children.Add(new TextBlock{Text=entry.Number,FontSize=34,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,14,0,6)});
  var failed=entry.Result=="Missed"||entry.Result=="Declined";
@@ -86,7 +86,7 @@ public partial class MainWindow : Window {
  row.Children.Add(new Border{Width=38,Height=38,CornerRadius=new CornerRadius(19),Background=new SolidColorBrush(Color.FromRgb(247,249,252)),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Child=new TextBlock{Text=entry.Direction=="Incoming"?"↙":"↗",FontSize=22,Foreground=failed?Brushes.Firebrick:Brushes.SeaGreen,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
  var detail=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(detail,1);row.Children.Add(detail);detail.Children.Add(new TextBlock{Text=entry.Number,FontSize=15,FontWeight=FontWeights.SemiBold});detail.Children.Add(new TextBlock{Text=entry.Direction+" · "+entry.Result,FontSize=12,Foreground=failed?Brushes.Firebrick:new SolidColorBrush(Color.FromRgb(95,99,104)),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)});detail.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(entry.Seconds>0?" · "+TimeSpan.FromSeconds(entry.Seconds).ToString(@"mm\:ss"):""),FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(0,3,0,0)});
  var callback=ButtonFor("☎",()=>{DialInput.Text=entry.Number;DialInput.Focus();});callback.ToolTip="Dial this number";callback.Background=Brushes.Transparent;callback.Padding=new Thickness(10);callback.HorizontalContentAlignment=HorizontalAlignment.Center;callback.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(callback,2);row.Children.Add(callback);
- var normal=entry==selectedCall?new SolidColorBrush(Color.FromArgb(45,153,35,68)):Brushes.Transparent;
+ var normal=entry==selectedCall?new SolidColorBrush(Color.FromArgb(45,37,99,235)):Brushes.Transparent;
  var hover=new SolidColorBrush(Color.FromArgb(24,128,128,128));
  var card=new Border{Child=row,CornerRadius=new CornerRadius(14),Background=normal,Margin=new Thickness(0,3,0,3),Cursor=System.Windows.Input.Cursors.Hand,Focusable=true};
  card.MouseEnter+=(_,_)=>card.Background=hover;card.MouseLeave+=(_,_)=>card.Background=normal;
@@ -122,7 +122,7 @@ public partial class MainWindow : Window {
  password.ToolTipOpening+=(_,_)=>{revealTip.Content=HasSession?password.Password:"";};
  password.ToolTipClosing+=(_,_)=>{revealTip.Content="Hover to reveal SIP password";};
  panel.Children.Add(password);
- panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
+ panel.Children.Add(ButtonFor("Cancel registration / disconnect",()=>StopSip()));var testStatus=new TextBlock{Text="Not tested",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};var testButton=new Button{Content="Register extension",HorizontalContentAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,16,0,0),Padding=new Thickness(14,12,14,12),Background=new SolidColorBrush(Color.FromRgb(37,99,235)),Foreground=Brushes.White};panel.Children.Add(testButton);panel.Children.Add(testStatus);
  testButton.Click+=async (_,_)=>{if(!HasSession||autoSipBusy)return;testButton.IsEnabled=false;testStatus.Text="Registering extension…";try{var result=await TestSipConnection();if(HasSession)testStatus.Text=result;}catch(OperationCanceledException){testStatus.Text="Registration cancelled or timed out after retries. "+sipDiagnostic;}catch(Exception ex){testStatus.Text="Registration failed: "+ex.Message;}finally{testButton.IsEnabled=HasSession;}};
  var sms=Card("Messaging configuration");Field(sms,"smsEndpoint","Messaging API endpoint");Field(sms,"smsNumber","Messaging number");sms.Children.Add(new TextBlock{Text="Messaging integration is not connected yet.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});return root;}
 
@@ -141,12 +141,12 @@ public partial class MainWindow : Window {
  var panel=new Grid();activeCallPanel=panel;parent.Children.Add(panel);
  panel.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});panel.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
  var identity=new StackPanel{VerticalAlignment=VerticalAlignment.Center};panel.Children.Add(identity);
- identity.Children.Add(new Border{Width=112,Height=112,CornerRadius=new CornerRadius(56),Background=new SolidColorBrush(Color.FromRgb(249,225,233)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="\uE77B",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=48,Foreground=new SolidColorBrush(Color.FromRgb(153,35,68)),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+ identity.Children.Add(new Border{Width=112,Height=112,CornerRadius=new CornerRadius(56),Background=new SolidColorBrush(Color.FromRgb(249,225,233)),HorizontalAlignment=HorizontalAlignment.Center,Child=new TextBlock{Text="\uE77B",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=48,Foreground=new SolidColorBrush(Color.FromRgb(37,99,235)),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
  identity.Children.Add(new TextBlock{Text=number,FontSize=28,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,24,0,8)});
  activeCallStatus=new TextBlock{Text="Calling…",FontSize=15,Foreground=Brushes.DimGray,HorizontalAlignment=HorizontalAlignment.Center};identity.Children.Add(activeCallStatus);
  var controls=new StackPanel{Margin=new Thickness(8,0,8,18)};Grid.SetRow(controls,1);panel.Children.Add(controls);var actions=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,0,0,16)};controls.Children.Add(actions);
  Button Control(string label,Action action){var button=new Button{Content=label,Margin=new Thickness(3,5,3,5),Padding=new Thickness(10,13,10,13),HorizontalContentAlignment=HorizontalAlignment.Center,Background=new SolidColorBrush(Color.FromRgb(232,237,244))};button.Template=PhoneButtonTemplate();button.Click+=(_,_)=>action();return button;}
- void StyleAction(Button button,string glyph,string label,bool selected=false){var content=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};content.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=24,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,7)});content.Children.Add(new TextBlock{Text=label,FontSize=12,HorizontalAlignment=HorizontalAlignment.Center});button.Content=content;button.ToolTip=label;button.Background=new SolidColorBrush(selected?Color.FromRgb(153,35,68):darkMode?Color.FromRgb(54,65,83):Color.FromRgb(232,237,244));button.Foreground=selected||darkMode?Brushes.White:new SolidColorBrush(Color.FromRgb(35,45,60));}
+ void StyleAction(Button button,string glyph,string label,bool selected=false){var content=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};content.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=24,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,7)});content.Children.Add(new TextBlock{Text=label,FontSize=12,HorizontalAlignment=HorizontalAlignment.Center});button.Content=content;button.ToolTip=label;button.Background=new SolidColorBrush(selected?Color.FromRgb(37,99,235):darkMode?Color.FromRgb(54,65,83):Color.FromRgb(232,237,244));button.Foreground=selected||darkMode?Brushes.White:new SolidColorBrush(Color.FromRgb(35,45,60));}
  var keys=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Visibility=Visibility.Collapsed};
  foreach(char digit in "123456789*0#"){char d=digit;keys.Children.Add(Control(d.ToString(),async ()=>{if(callAgent==null||callPending||activeHeld)return;try{await callAgent.SendDtmf((byte)(d=='*'?10:d=='#'?11:d-'0'));}catch(Exception ex){MessageBox.Show(ex.Message);}}));}
  Button? hold=null;hold=Control("Hold",()=>{if(callAgent==null||callPending)return;try{if(activeHeld)callAgent.TakeOffHold();else callAgent.PutOnHold();activeHeld=!activeHeld;StyleAction(hold!,activeHeld?"\uE768":"\uE769",activeHeld?"Resume":"Hold",activeHeld);}catch(Exception ex){MessageBox.Show(ex.Message);}});StyleAction(hold,"\uE769","Hold");actions.Children.Add(hold);
@@ -161,9 +161,9 @@ public partial class MainWindow : Window {
  private void PlayPhoneEffect(string file,bool loop){StopPhoneEffect();var path=System.IO.Path.Combine(AppContext.BaseDirectory,"SFX",file);if(!System.IO.File.Exists(path))return;var player=new MediaPlayer();phoneEffect=player;player.Volume=0.65;player.MediaEnded+=(_,_)=>{if(phoneEffect!=player)return;if(loop){player.Position=TimeSpan.Zero;player.Play();}else StopPhoneEffect();};player.MediaFailed+=(_,_)=>{if(phoneEffect==player)StopPhoneEffect();};player.Open(new Uri(path));player.Play();}
  private StackPanel BuildRingtoneSettings(){
  var panel=new StackPanel{Margin=new Thickness(0,8,0,0)};
- var accent=new SolidColorBrush(Color.FromRgb(153,35,68));var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
  var heading=new Grid{Margin=new Thickness(0,0,0,16)};heading.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(60)});heading.ColumnDefinitions.Add(new ColumnDefinition());
- heading.Children.Add(new Border{Width=46,Height=46,CornerRadius=new CornerRadius(23),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Left,Child=new TextBlock{Text="♫",FontSize=24,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+ heading.Children.Add(new Border{Width=46,Height=46,CornerRadius=new CornerRadius(23),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Left,Child=new TextBlock{Text="♫",FontSize=24,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
  var intro=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(intro,1);heading.Children.Add(intro);intro.Children.Add(new TextBlock{Text="Incoming call sound",FontSize=16,FontWeight=FontWeights.SemiBold});intro.Children.Add(new TextBlock{Text="Personalize how your phone rings.",Foreground=muted,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});panel.Children.Add(heading);
  var picker=new ComboBox{Style=(Style)FindResource("AudioCombo"),MinHeight=44,Margin=new Thickness(0,6,0,12)};
  var folder=System.IO.Path.Combine(AppContext.BaseDirectory,"SFX");if(System.IO.Directory.Exists(folder))foreach(var file in System.IO.Directory.GetFiles(folder,"*.mp3").OrderBy(x=>x)){var name=System.IO.Path.GetFileName(file);if(!name.Equals("Dial Effect.mp3",StringComparison.OrdinalIgnoreCase))picker.Items.Add(name);}
@@ -204,7 +204,7 @@ public partial class MainWindow : Window {
  private void FormatDialInput(){if(formattingDial)return;string raw=DialNumber();if(!System.Text.RegularExpressions.Regex.IsMatch(raw,@"^[0-9]{5,10}$"))return;string formatted=raw.Length<=6?"("+raw.Substring(0,3)+") "+raw.Substring(3):"("+raw.Substring(0,3)+") "+raw.Substring(3,3)+"-"+raw.Substring(6);if(formatted==DialInput.Text)return;formattingDial=true;try{DialInput.Text=formatted;DialInput.CaretIndex=formatted.Length;}finally{formattingDial=false;}}
  private ControlTemplate PhoneButtonTemplate(){return (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><Border Background='{TemplateBinding Background}' CornerRadius='22' Padding='{TemplateBinding Padding}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Opacity' Value='0.85'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.55'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");}
  private bool ValidDialNumber(string number)=>System.Text.RegularExpressions.Regex.IsMatch(number,@"^(?:[0-9]{4}|[0-9]{10}|1[0-9]{10}|\+[1-9][0-9]{7,14}|911|[2-9]11|\*[0-9]{2,5}#?)$");
- private void RefreshVoiceCallButton(){if(FindName("VoiceCallButton") is Button b){bool ready=callAgent!=null||(HasSession&&sipOnline&&ValidDialNumber(DialNumber()));b.IsEnabled=ready;b.Background=ready?new SolidColorBrush(Color.FromRgb(153,35,68)):new SolidColorBrush(Color.FromRgb(229,231,235));b.Foreground=ready?Brushes.White:Brushes.Gray;}}
+ private void RefreshVoiceCallButton(){if(FindName("VoiceCallButton") is Button b){bool ready=callAgent!=null||(HasSession&&sipOnline&&ValidDialNumber(DialNumber()));b.IsEnabled=ready;b.Background=ready?new SolidColorBrush(Color.FromRgb(37,99,235)):new SolidColorBrush(Color.FromRgb(229,231,235));b.Foreground=ready?Brushes.White:Brushes.Gray;}}
  private void SipStatus(bool online){sipOnline=online;UpdateWelcomeConnection();RefreshVoiceCallButton();CallerLabel.Text=online?"Extension "+preferences.GetValueOrDefault("sipExtension","")+" • Online":HasSession?"Signed in • Phone offline":"Sign in required";if(FindName("SipStatusLabel") is TextBlock t){t.Text=online?(doNotDisturb?"● DND":"● Online"):"● Offline";t.Foreground=online?(doNotDisturb?Brushes.Firebrick:Brushes.SeaGreen):Brushes.DimGray;}}
  private void StopSip(){declineIncoming?.Invoke();EndVoiceCall();phoneRegistration?.Stop();phoneRegistration=null;incomingListener=null;phoneTransport?.Shutdown();phoneTransport=null;sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
 
@@ -214,12 +214,12 @@ public partial class MainWindow : Window {
  private void ReportSipProgress(string message){sipDiagnostic=message;sipProgress?.Invoke(message);}
  private bool startupShown;
  private Grid CreateServiceOverlay(string title,string message,out TextBlock heading,out TextBlock status,out ProgressBar progress,out Button action){
- var root=(Grid)Content;var ink=darkMode?Brushes.White:Brushes.Black;var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var root=(Grid)Content;var ink=darkMode?Brushes.White:Brushes.Black;var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
  var overlay=new Grid{Background=darkMode?new SolidColorBrush(Color.FromRgb(16,16,16)):new SolidColorBrush(Color.FromRgb(247,249,252)),Focusable=true};
  Grid.SetRowSpan(overlay,Math.Max(1,root.RowDefinitions.Count));Grid.SetColumnSpan(overlay,Math.Max(1,root.ColumnDefinitions.Count));Panel.SetZIndex(overlay,10000);root.Children.Add(overlay);
  var panel=new StackPanel{Width=360,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};overlay.Children.Add(panel);
- panel.Children.Add(new Border{Width=72,Height=72,CornerRadius=new CornerRadius(36),Background=new SolidColorBrush(Color.FromRgb(249,221,228)),HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,20),Child=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+ panel.Children.Add(new Border{Width=72,Height=72,CornerRadius=new CornerRadius(36),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,20),Child=new TextBlock{Text="☎",FontSize=32,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
  panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=30,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,24)});
  heading=new TextBlock{Text=title,FontSize=19,FontWeight=FontWeights.Medium,Foreground=ink,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(heading);
  status=new TextBlock{Text=message,Foreground=muted,FontSize=13,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,24)};panel.Children.Add(status);
@@ -318,8 +318,8 @@ public partial class MainWindow : Window {
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  protected override void OnSourceInitialized(EventArgs e){base.OnSourceInitialized(e);ApplyNativeTitleTheme();}
  private void ApplyNativeTitleTheme(){try{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;if(hwnd==IntPtr.Zero)return;int value=darkMode?1:0;if(DwmSetWindowAttribute(hwnd,20,ref value,4)!=0)DwmSetWindowAttribute(hwnd,19,ref value,4);}catch(System.Exception){}}
- private void ApplyTheme(){ApplyNativeTitleTheme();void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF171717","#FFEEF2F7"=>"#FF101010","#FFF7F9FC"=>"#FF242424","#FF202124"=>"#FFF5F5F5","#FF000000"=>"#FFF5F5F5","#FF696969"=>"#FFB3B3B3","#FF5F6368"=>"#FFB3B3B3","#FF68717B"=>"#FFB3B3B3","#FF59636F"=>"#FFB3B3B3","#FF37414B"=>"#FFD4D4D4","#FFF9DDE4"=>"#FF38252B","#FFE5E7EB"=>"#FF333333","#FF992344"=>"#FFE28AA4","#FFE1E1E1"=>"#FF383838",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
- void Walk(DependencyObject o){if(o is Control){Paint(o,Control.BackgroundProperty);Paint(o,Control.ForegroundProperty);}if(o is Border)Paint(o,Border.BackgroundProperty);if(o is TextBlock)Paint(o,TextBlock.ForegroundProperty);if(o is Panel)Paint(o,Panel.BackgroundProperty);if(o is System.Windows.Shapes.Shape)Paint(o,System.Windows.Shapes.Shape.StrokeProperty);foreach(var child in LogicalTreeHelper.GetChildren(o))if(child is DependencyObject d)Walk(d);}Walk(this);foreach(var child in Navigation.Children)if(child is Button nav){bool selected=Equals(nav.ToolTip,page);nav.Background=selected?(darkMode?new SolidColorBrush(Color.FromRgb(55,55,55)):new SolidColorBrush(Color.FromRgb(249,221,228))):Brushes.Transparent;if(nav.Content is System.Windows.Shapes.Path icon)icon.Stroke=darkMode?Brushes.White: new SolidColorBrush(Color.FromRgb(55,65,75));}if(page=="Settings")foreach(var child in ActivityList.Children)if(child is Button menu){bool selected=Equals(menu.Content,selectedSettings);menu.Background=selected?new SolidColorBrush(darkMode?Color.FromRgb(55,55,55):Color.FromRgb(239,239,239)):Brushes.Transparent;menu.Foreground=darkMode?Brushes.White:Brushes.Black;}}
+ private void ApplyTheme(){ApplyNativeTitleTheme();void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF171717","#FFEEF2F7"=>"#FF101010","#FFF7F9FC"=>"#FF242424","#FF202124"=>"#FFF5F5F5","#FF000000"=>"#FFF5F5F5","#FF696969"=>"#FFB3B3B3","#FF5F6368"=>"#FFB3B3B3","#FF68717B"=>"#FFB3B3B3","#FF59636F"=>"#FFB3B3B3","#FF37414B"=>"#FFD4D4D4","#FFDBEAFE"=>"#FF172C49","#FFE5E7EB"=>"#FF333333","#FF2563EB"=>"#FF60A5FA","#FFE1E1E1"=>"#FF383838",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
+ void Walk(DependencyObject o){if(o is Control){Paint(o,Control.BackgroundProperty);Paint(o,Control.ForegroundProperty);}if(o is Border)Paint(o,Border.BackgroundProperty);if(o is TextBlock)Paint(o,TextBlock.ForegroundProperty);if(o is Panel)Paint(o,Panel.BackgroundProperty);if(o is System.Windows.Shapes.Shape)Paint(o,System.Windows.Shapes.Shape.StrokeProperty);foreach(var child in LogicalTreeHelper.GetChildren(o))if(child is DependencyObject d)Walk(d);}Walk(this);foreach(var child in Navigation.Children)if(child is Button nav){bool selected=Equals(nav.ToolTip,page);nav.Background=selected?(darkMode?new SolidColorBrush(Color.FromRgb(55,55,55)):new SolidColorBrush(Color.FromRgb(219,234,254))):Brushes.Transparent;if(nav.Content is System.Windows.Shapes.Path icon)icon.Stroke=darkMode?Brushes.White: new SolidColorBrush(Color.FromRgb(55,65,75));}if(page=="Settings")foreach(var child in ActivityList.Children)if(child is Button menu){bool selected=Equals(menu.Content,selectedSettings);menu.Background=selected?new SolidColorBrush(darkMode?Color.FromRgb(55,55,55):Color.FromRgb(239,239,239)):Brushes.Transparent;menu.Foreground=darkMode?Brushes.White:Brushes.Black;}}
  private bool motionEnabled=true;
  private bool loadingEnabled=true;
  private int navigationVersion;
@@ -333,11 +333,11 @@ public partial class MainWindow : Window {
  if(!loadingEnabled){Show(name);return;}
  var host=Content as Grid;
  if(host==null){Show(name);return;}
- var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  var ink=darkMode?new SolidColorBrush(Color.FromRgb(245,245,245)):new SolidColorBrush(Color.FromRgb(32,33,36));
  var muted=darkMode?new SolidColorBrush(Color.FromRgb(174,174,174)):new SolidColorBrush(Color.FromRgb(95,99,104));
  var ring=new Grid{Width=64,Height=64,RenderTransformOrigin=new Point(.5,.5),HorizontalAlignment=HorizontalAlignment.Center};
- ring.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=new SolidColorBrush(Color.FromArgb(40,153,35,68)),StrokeThickness=4,Margin=new Thickness(4)});
+ ring.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=new SolidColorBrush(Color.FromArgb(40,37,99,235)),StrokeThickness=4,Margin=new Thickness(4)});
  ring.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M 32,6 A 26,26 0 0 1 58,32"),Stroke=accent,StrokeThickness=4,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
  loadingRotation=new RotateTransform();ring.RenderTransform=loadingRotation;
  if(motionEnabled&&SystemParameters.ClientAreaAnimation)loadingRotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(850)){RepeatBehavior=RepeatBehavior.Forever});
@@ -345,7 +345,7 @@ public partial class MainWindow : Window {
  content.Children.Add(ring);
  content.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,20,0,6)});
  content.Children.Add(new TextBlock{Text="Opening "+name.ToLowerInvariant()+"…",FontSize=13,Foreground=muted,TextAlignment=TextAlignment.Center});
- var progress=new ProgressBar{Height=4,Minimum=0,Maximum=100,Value=0,Foreground=accent,Background=new SolidColorBrush(Color.FromArgb(30,153,35,68)),Margin=new Thickness(24,20,24,0)};
+ var progress=new ProgressBar{Height=4,Minimum=0,Maximum=100,Value=0,Foreground=accent,Background=new SolidColorBrush(Color.FromArgb(30,37,99,235)),Margin=new Thickness(24,20,24,0)};
  content.Children.Add(progress);
  if(motionEnabled&&SystemParameters.ClientAreaAnimation)progress.BeginAnimation(ProgressBar.ValueProperty,new DoubleAnimation(0,100,TimeSpan.FromMilliseconds(1000)));else progress.Value=100;
  loadingOverlay=new Border{Background=darkMode?new SolidColorBrush(Color.FromRgb(23,23,23)):Brushes.White,CornerRadius=new CornerRadius(16),Margin=new Thickness(0,0,0,0),Child=content};System.Windows.Controls.Panel.SetZIndex(loadingOverlay,100);Grid.SetRow(loadingOverlay,1);Grid.SetColumn(loadingOverlay,1);Grid.SetRowSpan(loadingOverlay,1);Grid.SetColumnSpan(loadingOverlay,Math.Max(1,host.ColumnDefinitions.Count-1));host.Children.Add(loadingOverlay);
@@ -391,7 +391,7 @@ public partial class MainWindow : Window {
  }
  private FrameworkElement EmployeeAvatar(double size){
  var circle=new Grid{Width=size,Height=size};
- circle.Children.Add(new System.Windows.Shapes.Ellipse{Fill=employeeAvatar!=null?new ImageBrush(employeeAvatar){Stretch=Stretch.UniformToFill}:new SolidColorBrush(Color.FromRgb(153,35,68))});
+ circle.Children.Add(new System.Windows.Shapes.Ellipse{Fill=employeeAvatar!=null?new ImageBrush(employeeAvatar){Stretch=Stretch.UniformToFill}:new SolidColorBrush(Color.FromRgb(37,99,235))});
  if(employeeAvatar==null){var parts=ProfileValue("name").Split(' ',StringSplitOptions.RemoveEmptyEntries);var initials=parts.Length==0?"?":parts.Length==1?parts[0][..1]:parts[0][..1]+parts[^1][..1];circle.Children.Add(new TextBlock{Text=initials.ToUpperInvariant(),Foreground=Brushes.White,FontSize=size*.35,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});}
  return circle;
  }
@@ -420,7 +420,7 @@ public partial class MainWindow : Window {
  private double testVolume=.25;
  private StackPanel BuildAudioControls(){
  var panel=new StackPanel();
- var accent=new SolidColorBrush(Color.FromRgb(153,35,68));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
  StackPanel group=panel;
  void Card(string title){group=new StackPanel();group.Children.Add(new TextBlock{Text=title,FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,6)});panel.Children.Add(new Border{Background=Brushes.White,BorderBrush=new SolidColorBrush(Color.FromRgb(225,231,239)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),Padding=new Thickness(16),Margin=new Thickness(0,8,0,8),Child=group});}
  void TestStyle(Button button){button.Background=(Brush)FindResource("Crimson");button.Foreground=accent;button.HorizontalAlignment=HorizontalAlignment.Left;button.FontWeight=FontWeights.SemiBold;button.Padding=new Thickness(18,10,18,10);}
@@ -439,7 +439,7 @@ public partial class MainWindow : Window {
  try{
  var mic=Devices("Microphone (input)",NAudio.Wave.WaveIn.DeviceCount,i=>NAudio.Wave.WaveIn.GetCapabilities(i).ProductName,inputDevice,i=>inputDevice=i);
  group.Children.Add(new TextBlock{Text="Input level",Foreground=Brushes.DimGray,FontSize=12});
- var meter=new ProgressBar{Style=(Style)FindResource("AudioMeter"),Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};group.Children.Add(meter);
+ var meter=new ProgressBar{Style=(Style)FindResource("AudioMeter"),Minimum=0,Maximum=100,Height=9,Margin=new Thickness(0,8,0,8),Foreground=new SolidColorBrush(Color.FromRgb(37,99,235))};group.Children.Add(meter);
  var testMic=new Button{Content="Test microphone (5 seconds)",IsEnabled=mic.IsEnabled};TestStyle(testMic);group.Children.Add(testMic);
  testMic.Click+=async (_,_)=>{
  testMic.IsEnabled=false;mic.IsEnabled=false;
@@ -563,7 +563,7 @@ public partial class MainWindow : Window {
  var keep=new CheckBox{Content="Keep me signed in for 30 days",IsChecked=false,Foreground=Brushes.DimGray,Margin=new Thickness(0,0,0,18)};panel.Children.Add(keep);
  remember.Unchecked+=(_,_)=>StoreRememberedEmail(null);
  var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed,Margin=new Thickness(0,8,0,0)};
- var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(153,35,68)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
+ var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(37,99,235)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
  var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
  dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);if(string.IsNullOrWhiteSpace(email.Text))email.Focus();else password.Focus();};
  submit.Click+=async (_,_)=>{
@@ -583,7 +583,7 @@ public partial class MainWindow : Window {
  panel.Children.Clear();
  panel.Children.Add(mark);
  panel.Children.Add(new TextBlock{Text="Starting JPGStudios Voice",FontSize=22,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,12)});
- var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,12,0,12),Foreground=new SolidColorBrush(Color.FromRgb(153,35,68))};panel.Children.Add(progress);
+ var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,12,0,12),Foreground=new SolidColorBrush(Color.FromRgb(37,99,235))};panel.Children.Add(progress);
  var step=new TextBlock{TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(step);
  foreach(var message in new[]{"Company account verified","Employee profile loaded","Preparing local workspace","Telephone service not configured","Opening Voice — calling remains offline"}){step.Text=message;await System.Threading.Tasks.Task.Delay(1000);}
  employeeProfile=profile.RootElement.Clone();await LoadEmployeeAvatar(client);portalClient=client;sessionToken="verified-cookie-session";sessionExpiresUtc=DateTimeOffset.UtcNow.AddDays(30);
