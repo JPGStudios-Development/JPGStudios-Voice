@@ -371,13 +371,35 @@ public partial class MainWindow : Window {
  if(selectedSettings=="Audio devices")Section("Audio devices","Choose and test your microphone and speakers.",BuildAudioControls());
  if(selectedSettings=="Calling & messaging")Section("Calling & messaging","Register your extension with FreePBX. Manage your phone registration and transport settings.",BuildPhoneSettings());
  if(selectedSettings=="Notifications")Section("Ringtones & sounds","Manage your incoming call audio.",BuildRingtoneSettings());
- var options=new StackPanel();var motion=new CheckBox{Content="Enable page animations",IsChecked=motionEnabled,Margin=new Thickness(0,5,0,8)};motion.Checked+=(_,_)=>{motionEnabled=true;SavePreferences();};motion.Unchecked+=(_,_)=>{motionEnabled=false;SavePreferences();};options.Children.Add(motion);
- var loader=new CheckBox{Content="Show one-second tab loading indicator",IsChecked=loadingEnabled,Margin=new Thickness(0,5,0,8)};loader.Checked+=(_,_)=>{loadingEnabled=true;SavePreferences();};loader.Unchecked+=(_,_)=>{loadingEnabled=false;SavePreferences();};options.Children.Add(loader);
- var theme=new CheckBox{Content="Dark mode",IsChecked=darkMode,Margin=new Thickness(0,8,0,8)};theme.Checked+=(_,_)=>{darkMode=true;SavePreferences();ApplyTheme();};theme.Unchecked+=(_,_)=>{darkMode=false;SavePreferences();ApplyTheme();};options.Children.Add(theme);Section("Appearance","Preferences save automatically.",options);
- if(selectedSettings=="Connection"){var connections=new StackPanel();connectionSummary=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=27};connections.Children.Add(connectionSummary);UpdateConnectionSummary();var refresh=ButtonFor("Refresh connection status",()=>UpdateConnectionSummary());connections.Children.Add(refresh);Section("Connection","Current account and phone service status.",connections);}
+ if(selectedSettings=="Appearance"){
+ var options=new StackPanel();
+ void Toggle(string title,string description,bool value,Action<bool> change){
+ var row=new Grid{Margin=new Thickness(0,10,0,10)};row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+ var labels=new StackPanel{Margin=new Thickness(0,0,16,0)};labels.Children.Add(new TextBlock{Text=title,FontSize=15,FontWeight=FontWeights.Medium});labels.Children.Add(new TextBlock{Text=description,Foreground=Brushes.DimGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});row.Children.Add(labels);
+ var toggle=new System.Windows.Controls.Primitives.ToggleButton{IsChecked=value,Width=46,Height=26,VerticalAlignment=VerticalAlignment.Center,ToolTip=title};
+ toggle.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ToggleButton'><Border x:Name='Track' Background='#777777' CornerRadius='13' Padding='3'><Ellipse x:Name='Thumb' Fill='White' Width='20' Height='20' HorizontalAlignment='Left'/></Border><ControlTemplate.Triggers><Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='#2563EB'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+ toggle.Checked+=(_,_)=>change(true);toggle.Unchecked+=(_,_)=>change(false);Grid.SetColumn(toggle,1);row.Children.Add(toggle);options.Children.Add(row);
  }
- private TextBlock? connectionSummary;
- private void UpdateConnectionSummary(){if(connectionSummary==null)return;connectionSummary.Text="Company account: "+(HasSession?"Signed in":"Not signed in")+"\nPhone service: "+(sipOnline?"Registered":"Offline")+"\nServer: "+preferences.GetValueOrDefault("sipServer","Not configured")+"\nPort: "+preferences.GetValueOrDefault("sipPort","Not configured")+"\nExtension: "+preferences.GetValueOrDefault("sipExtension","Not configured")+"\nTransport: "+preferences.GetValueOrDefault("sipTransport","UDP")+"\nDo not disturb: "+(doNotDisturb?"On":"Off")+"\nVoicemail and messaging: Not synchronized";}
+ Toggle("Dark mode","Use a darker workspace and window title bar.",darkMode,v=>{darkMode=v;SavePreferences();ApplyTheme();});
+ Toggle("Page animations","Smooth transitions when switching between pages.",motionEnabled,v=>{motionEnabled=v;SavePreferences();});
+ Toggle("Loading indicator","Show the one-second page loading screen.",loadingEnabled,v=>{loadingEnabled=v;SavePreferences();});
+ Section("Appearance","Personalize your workspace. Changes save automatically.",options);
+ }
+ if(selectedSettings=="Connection"){var connections=new StackPanel();connectionSummary=connections;UpdateConnectionSummary();Section("Connection","Account, phone registration and service availability.",connections);}
+ }
+ private StackPanel? connectionSummary;
+ private void UpdateConnectionSummary(){if(connectionSummary==null)return;var panel=connectionSummary;panel.Children.Clear();
+ void Row(string label,string value,bool? healthy=null){
+ var grid=new Grid{Margin=new Thickness(0,5,0,5)};grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+ grid.Children.Add(new TextBlock{Text=label,Foreground=Brushes.DimGray,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap});
+ var text=new TextBlock{Text=value,FontWeight=FontWeights.Medium,TextAlignment=TextAlignment.Right,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};if(healthy.HasValue)text.Foreground=new SolidColorBrush(healthy.Value?(darkMode?Color.FromRgb(110,231,160):Color.FromRgb(22,101,52)):(darkMode?Color.FromRgb(253,186,116):Color.FromRgb(154,52,18)));Grid.SetColumn(text,1);grid.Children.Add(text);panel.Children.Add(grid);
+ }
+ void Group(string title){panel.Children.Add(new TextBlock{Text=title,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,16,0,8)});}
+ Group("Service status");Row("Company account",HasSession?"Signed in":"Not signed in",HasSession);Row("Phone service",sipOnline?"Registered":"Offline",sipOnline);
+ Group("Phone configuration");Row("Server",preferences.GetValueOrDefault("sipHost","Not configured"));Row("SIP port",preferences.GetValueOrDefault("sipPort","Not configured"));Row("Extension",preferences.GetValueOrDefault("sipExtension","Not configured"));Row("Transport",preferences.GetValueOrDefault("sipTransport","UDP"));Row("Do not disturb",doNotDisturb?"On":"Off");
+ Group("Additional services");Row("Voicemail","Not synchronized");Row("Messaging","Not synchronized");
+ var refresh=ButtonFor("Refresh connection status",()=>{UpdateConnectionSummary();ApplyTheme();});refresh.Margin=new Thickness(0,18,0,0);panel.Children.Add(refresh);
+ }
  private System.Text.Json.JsonElement? employeeProfile;
  private string ProfileValue(string key){if(employeeProfile is System.Text.Json.JsonElement p && p.TryGetProperty(key,out var v)&&v.ValueKind!=System.Text.Json.JsonValueKind.Null)return v.ValueKind==System.Text.Json.JsonValueKind.String?v.GetString()??"Not available":v.ToString();return "Not available";}
  private ImageSource? employeeAvatar;
