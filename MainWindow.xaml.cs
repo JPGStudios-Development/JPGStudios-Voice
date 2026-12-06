@@ -81,15 +81,26 @@ public partial class MainWindow : Window {
  foreach(var entry in entries){
  if(!entry.Number.Contains(query,StringComparison.OrdinalIgnoreCase)&&!entry.Result.Contains(query,StringComparison.OrdinalIgnoreCase)&&!entry.Direction.Contains(query,StringComparison.OrdinalIgnoreCase))continue;
  var local=entry.Started.ToLocalTime();if(previousDay!=local.Date){previousDay=local.Date;ActivityList.Children.Add(new TextBlock{Text=local.Date==DateTime.Today?"Today":local.Date==DateTime.Today.AddDays(-1)?"Yesterday":local.ToString("MMMM d, yyyy"),FontSize=12,FontWeight=FontWeights.SemiBold,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(8,14,0,6)});}
- count++;var row=new Grid{Margin=new Thickness(10,10,10,10)};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(48)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
- var failed=entry.Result=="Missed"||entry.Result=="Declined";
- row.Children.Add(new Border{Width=38,Height=38,CornerRadius=new CornerRadius(19),Background=new SolidColorBrush(Color.FromRgb(247,249,252)),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Child=new TextBlock{Text=entry.Direction=="Incoming"?"↙":"↗",FontSize=22,Foreground=failed?Brushes.Firebrick:Brushes.SeaGreen,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
- var detail=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(detail,1);row.Children.Add(detail);detail.Children.Add(new TextBlock{Text=entry.Number,FontSize=15,FontWeight=FontWeights.SemiBold});detail.Children.Add(new TextBlock{Text=entry.Direction+" · "+entry.Result,FontSize=12,Foreground=failed?Brushes.Firebrick:new SolidColorBrush(Color.FromRgb(95,99,104)),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)});detail.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(entry.Seconds>0?" · "+TimeSpan.FromSeconds(entry.Seconds).ToString(@"mm\:ss"):""),FontSize=11,Foreground=new SolidColorBrush(Color.FromRgb(95,99,104)),Margin=new Thickness(0,3,0,0)});
- var callback=ButtonFor("☎",()=>{DialInput.Text=entry.Number;DialInput.Focus();});callback.ToolTip="Dial this number";callback.Background=Brushes.Transparent;callback.Padding=new Thickness(10);callback.HorizontalContentAlignment=HorizontalAlignment.Center;callback.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(callback,2);row.Children.Add(callback);
- var normal=entry==selectedCall?new SolidColorBrush(Color.FromArgb(45,37,99,235)):Brushes.Transparent;
- var hover=new SolidColorBrush(Color.FromArgb(24,128,128,128));
- var card=new Border{Child=row,CornerRadius=new CornerRadius(14),Background=normal,Margin=new Thickness(0,3,0,3),Cursor=System.Windows.Input.Cursors.Hand,Focusable=true};
- card.MouseEnter+=(_,_)=>card.Background=hover;card.MouseLeave+=(_,_)=>card.Background=normal;
+ count++;
+ var row=new Grid{Margin=new Thickness(12,12,12,12),MinHeight=48};row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(44)});
+ var failed=entry.Result=="Missed"||entry.Result=="Declined"||entry.Result=="Not connected";
+ var incoming=entry.Direction=="Incoming";
+ var ink=new SolidColorBrush(darkMode?Color.FromRgb(245,245,245):Color.FromRgb(32,33,36));
+ var muted=new SolidColorBrush(darkMode?Color.FromRgb(180,180,180):Color.FromRgb(95,99,104));
+ var directionBrush=new SolidColorBrush(failed?(darkMode?Color.FromRgb(248,113,113):Color.FromRgb(185,28,28)):(darkMode?Color.FromRgb(96,165,250):Color.FromRgb(37,99,235)));
+ var avatar=new Border{Width=42,Height=42,CornerRadius=new CornerRadius(21),Background=new SolidColorBrush(Color.FromRgb(79,94,180)),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Child=new TextBlock{Text="\uE77B",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=21,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};row.Children.Add(avatar);
+ var detail=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(detail,1);row.Children.Add(detail);
+ detail.Children.Add(new TextBlock{Text=entry.Number,FontSize=15,Foreground=ink,FontWeight=failed?FontWeights.SemiBold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis});
+ var meta=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,5,0,0)};
+ meta.Children.Add(new TextBlock{Text=incoming?"↙":"↗",Foreground=directionBrush,FontSize=14,Margin=new Thickness(0,0,5,0)});
+ meta.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(failed?" · "+entry.Result:""),FontSize=12,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis});detail.Children.Add(meta);
+ var callback=ButtonFor("\uE717",()=>{DialInput.Text=entry.Number;DialInput.Focus();});callback.FontFamily=new FontFamily("Segoe MDL2 Assets");callback.FontSize=18;callback.Foreground=ink;callback.ToolTip="Dial this number";callback.Background=Brushes.Transparent;callback.Width=40;callback.Height=40;callback.Padding=new Thickness(0);callback.HorizontalContentAlignment=HorizontalAlignment.Center;callback.VerticalAlignment=VerticalAlignment.Center;callback.Opacity=0;callback.IsHitTestVisible=false;Grid.SetColumn(callback,2);row.Children.Add(callback);
+ var normal=entry==selectedCall?(darkMode?Color.FromRgb(35,49,70):Color.FromRgb(224,235,252)):(darkMode?Color.FromRgb(23,23,23):Colors.White);
+ var hover=darkMode?Color.FromRgb(43,43,43):Color.FromRgb(238,240,243);
+ var surface=new SolidColorBrush(normal);
+ var card=new Border{Child=row,CornerRadius=new CornerRadius(14),Background=surface,Margin=new Thickness(0,2,0,2),Cursor=System.Windows.Input.Cursors.Hand,Focusable=true};
+ void Highlight(bool on){var target=on?hover:normal;if(motionEnabled&&SystemParameters.ClientAreaAnimation){surface.BeginAnimation(SolidColorBrush.ColorProperty,new System.Windows.Media.Animation.ColorAnimation(target,TimeSpan.FromMilliseconds(180)));callback.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(on?1:0,TimeSpan.FromMilliseconds(180)));}else{surface.Color=target;callback.Opacity=on?1:0;}callback.IsHitTestVisible=on;}
+ card.MouseEnter+=(_,_)=>Highlight(true);card.MouseLeave+=(_,_)=>Highlight(card.IsKeyboardFocusWithin);card.IsKeyboardFocusWithinChanged+=(_,_)=>Highlight(card.IsMouseOver||card.IsKeyboardFocusWithin);
  card.MouseLeftButtonUp+=(_,e)=>{if(callback.IsMouseOver)return;ShowCallDetails(entry);e.Handled=true;};
  card.KeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&card.IsKeyboardFocused){ShowCallDetails(entry);e.Handled=true;}};
  ActivityList.Children.Add(card);
