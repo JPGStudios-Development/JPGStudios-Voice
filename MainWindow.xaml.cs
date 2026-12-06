@@ -69,7 +69,7 @@ public partial class MainWindow : Window {
  private void StopPhoneEffect(){phoneEffect?.Close();phoneEffect=null;}
  private void PlayPhoneEffect(string file,bool loop){StopPhoneEffect();var path=System.IO.Path.Combine(AppContext.BaseDirectory,"SFX",file);if(!System.IO.File.Exists(path))return;var player=new MediaPlayer();phoneEffect=player;player.Volume=0.65;player.MediaEnded+=(_,_)=>{if(phoneEffect!=player)return;if(loop){player.Position=TimeSpan.Zero;player.Play();}else StopPhoneEffect();};player.MediaFailed+=(_,_)=>{if(phoneEffect==player)StopPhoneEffect();};player.Open(new Uri(path));player.Play();}
  private StackPanel BuildRingtoneSettings(){var panel=new StackPanel();var picker=new ComboBox{Margin=new Thickness(0,8,0,8)};var folder=System.IO.Path.Combine(AppContext.BaseDirectory,"SFX");if(System.IO.Directory.Exists(folder))foreach(var file in System.IO.Directory.GetFiles(folder,"*.mp3")){var name=System.IO.Path.GetFileName(file);if(!name.Equals("Dial Effect.mp3",StringComparison.OrdinalIgnoreCase))picker.Items.Add(name);}picker.SelectedItem=preferences.GetValueOrDefault("ringtone","Office 1.mp3");if(picker.SelectedIndex<0&&picker.Items.Count>0)picker.SelectedIndex=0;picker.SelectionChanged+=(_,_)=>{if(picker.SelectedItem is string name){preferences["ringtone"]=name;SavePreferences();}};panel.Children.Add(new TextBlock{Text="Incoming ringtone"});panel.Children.Add(picker);var preview=new Button{Content="Preview ringtone",Margin=new Thickness(0,4,0,4)};preview.Click+=(_,_)=>{if(callAgent==null&&picker.SelectedItem is string name)PlayPhoneEffect(name,false);};panel.Children.Add(preview);return panel;}
- private async void EndVoiceCall(){StopPhoneEffect();var agent=callAgent;bool pending=callPending;callAgent=null;callPending=false;CloseActiveCall();if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();if(agent==null)return;try{if(pending)agent.Cancel();else agent.Hangup();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP termination: "+ex);}finally{await System.Threading.Tasks.Task.Delay(pending?32000:5000);try{agent.Dispose();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP cleanup: "+ex);}}}
+ private async void EndVoiceCall(){StopPhoneEffect();var agent=callAgent;bool pending=callPending;callAgent=null;callPending=false;CloseActiveCall();if(FindName("VoiceCallButton") is Button b)b.Content="Call";RefreshVoiceCallButton();if(agent==null)return;try{if(pending)agent.Cancel();else agent.Hangup();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP termination: "+ex);}finally{await System.Threading.Tasks.Task.Delay(pending?32000:5000);try{if(agent!=incomingListener)agent.Dispose();}catch(Exception ex){System.Diagnostics.Debug.WriteLine("SIP cleanup: "+ex);}}}
  private async void VoiceCallClick(object sender,RoutedEventArgs e){
  if(callAgent!=null){EndVoiceCall();SipStatus(sipOnline);return;}
  if(!HasSession||!sipOnline){MessageBox.Show("Register your extension first.");return;}
@@ -78,7 +78,7 @@ public partial class MainWindow : Window {
  string host=preferences.GetValueOrDefault("sipHost",""),port=preferences.GetValueOrDefault("sipPort","26026"),user=preferences.GetValueOrDefault("sipUser","");if(string.IsNullOrWhiteSpace(user))user=preferences.GetValueOrDefault("sipExtension","");
  try{
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(preferences["sipSecret:"+ProfileValue("email").ToLowerInvariant()]),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- var agent=new SIPSorcery.SIP.App.SIPUserAgent();callAgent=agent;callPending=true;
+ var agent=new SIPSorcery.SIP.App.SIPUserAgent(phoneTransport!,null);callAgent=agent;callPending=true;
  agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
  var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());activeAudio=audio;
  var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());
@@ -99,7 +99,7 @@ public partial class MainWindow : Window {
  private bool ValidDialNumber(string number)=>System.Text.RegularExpressions.Regex.IsMatch(number,@"^(?:[0-9]{4}|[0-9]{10}|1[0-9]{10}|\+[1-9][0-9]{7,14}|911|[2-9]11|\*[0-9]{2,5}#?)$");
  private void RefreshVoiceCallButton(){if(FindName("VoiceCallButton") is Button b){bool ready=callAgent!=null||(HasSession&&sipOnline&&ValidDialNumber(DialNumber()));b.IsEnabled=ready;b.Background=ready?new SolidColorBrush(Color.FromRgb(153,35,68)):new SolidColorBrush(Color.FromRgb(229,231,235));b.Foreground=ready?Brushes.White:Brushes.Gray;}}
  private void SipStatus(bool online){sipOnline=online;RefreshVoiceCallButton();CallerLabel.Text=online?"Extension "+preferences.GetValueOrDefault("sipExtension","")+" • Online":HasSession?"Signed in • Phone offline":"Sign in required";if(FindName("SipStatusLabel") is TextBlock t){t.Text=online?"● Online":"● Offline";t.Foreground=online?Brushes.SeaGreen:Brushes.DimGray;}}
- private void StopSip(){EndVoiceCall();sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
+ private void StopSip(){incomingWindow?.Close();EndVoiceCall();phoneRegistration?.Stop();phoneRegistration=null;incomingListener=null;phoneTransport?.Shutdown();phoneTransport=null;sipLifetime?.Cancel();sipSocket?.Dispose();sipSocket=null;SipStatus(false);}
 
  private bool autoSipBusy;
  private bool startupSipAttempted;
@@ -136,51 +136,45 @@ public partial class MainWindow : Window {
  string secretKey="sipSecret:"+ProfileValue("email").ToLowerInvariant();
  if(!preferences.TryGetValue(secretKey,out var encrypted))return "Enter your SIP password.";
  string secret=System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(encrypted),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
- const int timeoutSeconds=3;const int expiry=120;var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
- var ct=lifetime.Token;
- var ips=await System.Net.Dns.GetHostAddressesAsync(host,ct);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
+ var lifetime=new System.Threading.CancellationTokenSource();sipLifetime=lifetime;
+ var ips=await System.Net.Dns.GetHostAddressesAsync(host,lifetime.Token);var ip=Array.Find(ips,x=>x.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork);
  if(ip==null)return "IPv4 server address required.";
- ct.ThrowIfCancellationRequested();
- var udp=new System.Net.Sockets.UdpClient(System.Net.Sockets.AddressFamily.InterNetwork);sipSocket=udp;
- var remote=new System.Net.IPEndPoint(ip,port);
- udp.Client.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any,0));
- udp.Connect(remote);
- 
- var local=(System.Net.IPEndPoint)udp.Client.LocalEndPoint!;sipDiagnostic=$"UDP {local} → {remote}";
- string uri="sip:"+host+":"+port, address="sip:"+ext+"@"+host+":"+port, contact="sip:"+ext+"@"+local.Address+":"+local.Port, id=Guid.NewGuid().ToString("N"),tag=Guid.NewGuid().ToString("N");
- int seq=0;
- string Hash(string s)=>Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
- async System.Threading.Tasks.Task<string> Send(int expires,string auth){
- int n=++seq;string branch="z9hG4bK"+Guid.NewGuid().ToString("N");
- string request=$"REGISTER {uri} SIP/2.0\r\nVia: SIP/2.0/UDP {local.Address}:{local.Port};branch={branch};rport\r\nMax-Forwards: 70\r\nFrom: <{address}>;tag={tag}\r\nTo: <{address}>\r\nCall-ID: {id}\r\nCSeq: {n} REGISTER\r\nContact: <{contact}>;expires={expires}\r\nExpires: {expires}\r\nUser-Agent: JPGStudios-Voice/0.1\r\n{auth}Content-Length: 0\r\n\r\n";
- using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(Math.Min(timeoutSeconds,32)));
- var bytes=System.Text.Encoding.UTF8.GetBytes(request);await udp.SendAsync(bytes,bytes.Length);ReportSipProgress($"REGISTER #{n} sent from {local} to {remote}; awaiting reply");
- while(true){var packet=await udp.ReceiveAsync(timeout.Token);string msg=System.Text.Encoding.UTF8.GetString(packet.Buffer);ReportSipProgress($"Reply from {packet.RemoteEndPoint}: {msg.Split('\n')[0].Trim()}");if(System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^(?:Call-ID|i):\s*"+System.Text.RegularExpressions.Regex.Escape(id)+@"\s*$")&&System.Text.RegularExpressions.Regex.IsMatch(msg,@"(?im)^CSeq:\s*"+n+@"\s+REGISTER\s*$")&&msg.StartsWith("SIP/2.0 ")&&!msg.StartsWith("SIP/2.0 1"))return msg;}
+ using var probe=new System.Net.Sockets.UdpClient();probe.Connect(ip,port);var local=((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Address;
+ var transport=new SIPSorcery.SIP.SIPTransport();phoneTransport=transport;
+ transport.AddSIPChannel(new SIPSorcery.SIP.SIPUDPChannel(new System.Net.IPEndPoint(local,0)));
+ var listener=new SIPSorcery.SIP.App.SIPUserAgent(transport,null);incomingListener=listener;
+ listener.OnIncomingCall+=(ua,req)=>Dispatcher.BeginInvoke(new Action(()=>ReceivePhoneCall(ua,req)));
+ var registration=new SIPSorcery.SIP.App.SIPRegistrationUserAgent(transport,user,secret,host+":"+port,120);phoneRegistration=registration;
+ var completion=new System.Threading.Tasks.TaskCompletionSource<string>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+ registration.RegistrationSuccessful+=(uri,response)=>Dispatcher.BeginInvoke(new Action(()=>{if(phoneRegistration==registration){SipStatus(true);completion.TrySetResult("Registered successfully — extension "+ext+" (UDP).");}}));
+ registration.RegistrationFailed+=(uri,response,error)=>Dispatcher.BeginInvoke(new Action(()=>{if(phoneRegistration==registration){SipStatus(false);completion.TrySetResult("Registration failed: "+error);}}));
+ ReportSipProgress("Contacting FreePBX…");registration.Start();
+ try{var result=await completion.Task.WaitAsync(TimeSpan.FromSeconds(15),lifetime.Token);if(!sipOnline&&phoneRegistration==registration)StopSip();return result;}catch{if(phoneRegistration==registration)StopSip();throw;}
  }
- async System.Threading.Tasks.Task<string> Register(int expires){
- string msg=await Send(expires,"");
- bool proxy=msg.StartsWith("SIP/2.0 407");
- if(!proxy&&!msg.StartsWith("SIP/2.0 401"))return msg;
- ReportSipProgress("FreePBX responded — authenticating extension "+ext+"…");
- string header=proxy?"Proxy-Authenticate:":"WWW-Authenticate:";
- string challenge=Array.Find(msg.Split('\n'),s=>s.StartsWith(header,StringComparison.OrdinalIgnoreCase))??"";
- string Get(string name){var m=System.Text.RegularExpressions.Regex.Match(challenge,@"(?:^|[\s,])"+name+@"\s*=\s*(?:""([^""]*)""|([^,\s]+))",System.Text.RegularExpressions.RegexOptions.IgnoreCase);return m.Groups[1].Success?m.Groups[1].Value:m.Groups[2].Value;}
- string realm=Get("realm"),nonce=Get("nonce"),qop=Get("qop"),algorithm=Get("algorithm"),opaque=Get("opaque");
- if(realm.Length==0||nonce.Length==0||(algorithm.Length>0&&!algorithm.Equals("MD5",StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException("Unsupported SIP digest challenge.");
- if(qop.Length>0&&!Array.Exists(qop.Split(','),v=>v.Trim()=="auth"))throw new InvalidOperationException("Unsupported SIP digest qop.");
- string cn=Guid.NewGuid().ToString("N"),ha1=Hash(user+":"+realm+":"+secret),ha2=Hash("REGISTER:"+uri);
- string digest=qop.Length==0?Hash(ha1+":"+nonce+":"+ha2):Hash(ha1+":"+nonce+":00000001:"+cn+":auth:"+ha2);
- string auth=(proxy?"Proxy-Authorization: ":"Authorization: ")+$"Digest username=\"{user}\", realm=\"{realm}\", nonce=\"{nonce}\", uri=\"{uri}\", response=\"{digest}\", algorithm=MD5";
- if(qop.Length>0)auth+=$", qop=auth, nc=00000001, cnonce=\"{cn}\"";
- if(opaque.Length>0)auth+=$", opaque=\"{opaque}\"";
- return await Send(expires,auth+"\r\n");
- }
- async System.Threading.Tasks.Task<string> RegisterWithRetry(){ReportSipProgress($"Connecting to {host}:{port} — waiting for server response");try{return await Register(expiry);}catch(OperationCanceledException) when(!ct.IsCancellationRequested){throw new TimeoutException("FreePBX did not respond within 3 seconds. Registration stopped.");}}
- try{string result=await RegisterWithRetry();if(!result.StartsWith("SIP/2.0 200")){StopSip();return "Registration rejected: "+result.Split('\n')[0].Trim();}if(!HasSession||ct.IsCancellationRequested||sipLifetime!=lifetime){if(sipLifetime==lifetime)StopSip();return "Session ended.";}SipStatus(true);
- _=Renew();
- return "Registered successfully — extension "+ext+" (UDP).";
- }catch{if(sipLifetime==lifetime)StopSip();throw;}
- async System.Threading.Tasks.Task Renew(){try{while(HasSession&&!ct.IsCancellationRequested){await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(90),ct);if(!HasSession)break;var result=await RegisterWithRetry();if(!result.StartsWith("SIP/2.0 200"))break;}}catch{}finally{if(sipLifetime==lifetime)StopSip();}}
+ private SIPSorcery.SIP.SIPTransport? phoneTransport;
+ private SIPSorcery.SIP.App.SIPRegistrationUserAgent? phoneRegistration;
+ private SIPSorcery.SIP.App.SIPUserAgent? incomingListener;
+ private Window? incomingWindow;
+ private void ReceivePhoneCall(SIPSorcery.SIP.App.SIPUserAgent agent,SIPSorcery.SIP.SIPRequest request){
+ if(agent!=incomingListener)return;
+ var uas=agent.AcceptCall(request);
+ if(!HasSession||!sipOnline||callAgent!=null||incomingWindow!=null){uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.BusyHere,null,null);return;}
+ string number=request.Header.From.FromURI.User??"Unknown caller";
+ var panel=new StackPanel{Margin=new Thickness(30)};
+ panel.Children.Add(new TextBlock{Text="Incoming call",FontSize=18,TextAlignment=TextAlignment.Center});
+ panel.Children.Add(new TextBlock{Text=number,FontSize=28,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,24)});
+ var buttons=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};panel.Children.Add(buttons);
+ var decline=new Button{Content="Decline",Background=Brushes.Firebrick,Foreground=Brushes.White,Padding=new Thickness(12),Margin=new Thickness(4),Template=PhoneButtonTemplate()};
+ var answer=new Button{Content="Answer",Background=Brushes.SeaGreen,Foreground=Brushes.White,Padding=new Thickness(12),Margin=new Thickness(4),Template=PhoneButtonTemplate()};buttons.Children.Add(decline);buttons.Children.Add(answer);
+ var popup=new Window{Title="JPGStudios Voice — Incoming call",Owner=this,Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel,Topmost=true};incomingWindow=popup;
+ bool resolved=false;
+ void Dismiss(){resolved=true;StopPhoneEffect();if(incomingWindow==popup){incomingWindow=null;popup.Close();}}
+ popup.Closed+=(_,_)=>{if(incomingWindow==popup)incomingWindow=null;StopPhoneEffect();if(!resolved){resolved=true;uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.Decline,null,null);}};
+ uas.CallCancelled+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(!resolved)Dismiss();}));
+ decline.Click+=(_,_)=>popup.Close();
+ answer.Click+=async (_,_)=>{if(resolved)return;Dismiss();callAgent=agent;callPending=false;try{var audio=new SIPSorceryMedia.Windows.WindowsAudioEndPoint(new SIPSorcery.Media.AudioEncoder());activeAudio=audio;var media=new SIPSorcery.Media.VoIPMediaSession(audio.ToMediaEndPoints());ShowActiveCall(number);RefreshVoiceCallButton();await agent.Answer(uas,media);if(callAgent==agent){CallerLabel.Text="In call • "+number;StartActiveCallTimer();}}catch(Exception ex){EndVoiceCall();MessageBox.Show("Unable to answer: "+ex.Message);}};
+ agent.OnCallHungup+=_=>Dispatcher.BeginInvoke(new Action(()=>{if(callAgent==agent){EndVoiceCall();SipStatus(sipOnline);}}));
+ PlayPhoneEffect(preferences.GetValueOrDefault("ringtone","Office 1.mp3"),true);popup.Show();
  }
   private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject,System.Collections.Generic.Dictionary<DependencyProperty,Brush>> themeOriginals=new();
  private void ApplyTheme(){void Paint(DependencyObject obj,DependencyProperty prop){if(obj.GetValue(prop) is not SolidColorBrush brush)return;var originals=themeOriginals.GetOrCreateValue(obj);if(!originals.TryGetValue(prop,out var original)){original=brush;originals[prop]=original;}if(original is not SolidColorBrush s)return;var color=s.Color;if(color.A==0)return;var hex=color.ToString();string? replacement=hex switch{"#FFFFFFFF"=>"#FF202B3D","#FFEEF2F7"=>"#FF111827","#FFF7F9FC"=>"#FF293548","#FF202124"=>"#FFF1F5F9","#FF000000"=>"#FFF1F5F9","#FF696969"=>"#FFB6C2D2","#FF5F6368"=>"#FFB6C2D2","#FF68717B"=>"#FFB6C2D2","#FF59636F"=>"#FFB6C2D2",_=>null};if(replacement!=null)obj.SetValue(prop,darkMode?new SolidColorBrush((Color)ColorConverter.ConvertFromString(replacement)):original);}
