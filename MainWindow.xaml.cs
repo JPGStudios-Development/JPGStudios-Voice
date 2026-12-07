@@ -1001,9 +1001,20 @@ public partial class MainWindow : Window {
  private readonly System.Collections.Generic.Dictionary<string,string> groupCreators=new();
  private async void ShowGroupMembers(string key){
  try{using var doc=await MessagingRequest(GroupPath(key)+"/members");
- var panel=new StackPanel{Margin=new Thickness(24)};panel.Children.Add(new TextBlock{Text=SmsName(key),FontSize=22,Foreground=SmsInk,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,16)});
- foreach(var m in doc.RootElement.GetProperty("members").EnumerateArray()){var row=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,12)};var name=m.GetProperty("display_name").GetString()??"";row.Children.Add(ContactAvatar(name,36));var labels=new StackPanel{Margin=new Thickness(12,0,0,0)};labels.Children.Add(new TextBlock{Text=name,Foreground=SmsInk,FontSize=14});labels.Children.Add(new TextBlock{Text=m.GetProperty("role").GetString()+" · "+m.GetProperty("extension").GetString(),Foreground=SmsMuted,FontSize=12});row.Children.Add(labels);panel.Children.Add(row);}
- var dialog=new Window{Owner=this,Title="Group members",Width=440,Height=540,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=new SolidColorBrush(darkMode?Color.FromRgb(24,24,24):Colors.White),Content=new ScrollViewer{Content=panel}};panel.Children.Add(ButtonFor("Done",()=>dialog.Close()));dialog.ShowDialog();
+ var surface=new SolidColorBrush(darkMode?Color.FromRgb(24,24,24):Colors.White);var card=new SolidColorBrush(darkMode?Color.FromRgb(38,38,38):Color.FromRgb(241,245,249));
+ var panel=new StackPanel{Margin=new Thickness(24)};
+ var dialog=new Window{Owner=this,Title="Group members",Width=470,Height=650,WindowStartupLocation=WindowStartupLocation.CenterOwner,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,AllowsTransparency=true,Background=Brushes.Transparent};
+ var top=new DockPanel();var close=ButtonFor("×",()=>dialog.Close());close.Width=32;close.Height=32;close.Background=Brushes.Transparent;close.Foreground=SmsMuted;close.FontSize=22;DockPanel.SetDock(close,Dock.Right);top.Children.Add(close);top.Children.Add(new TextBlock{Text="Group members",FontSize=24,Foreground=SmsInk});panel.Children.Add(top);top.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==System.Windows.Input.MouseButtonState.Pressed)dialog.DragMove();};
+ panel.Children.Add(new TextBlock{Text=SmsName(key)+" · "+groupCounts.GetValueOrDefault(key)+" members",Foreground=SmsMuted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,20)});
+ var list=new StackPanel();
+ foreach(var m in doc.RootElement.GetProperty("members").EnumerateArray().OrderBy(x=>x.GetProperty("role").GetString()=="owner"?0:x.GetProperty("role").GetString()=="admin"?1:2)){
+ var row=new DockPanel{LastChildFill=true};var name=m.GetProperty("display_name").GetString()??"";var role=m.GetProperty("role").GetString()??"member";var avatar=ContactAvatar(name,36);DockPanel.SetDock(avatar,Dock.Left);row.Children.Add(avatar);
+ var tag=new Border{Background=new SolidColorBrush(darkMode?Color.FromRgb(47,55,70):Color.FromRgb(219,234,254)),CornerRadius=new CornerRadius(8),Padding=new Thickness(9,5,9,5),VerticalAlignment=VerticalAlignment.Center,Child=new TextBlock{Text=role=="owner"?"Owner":role=="admin"?"Admin":"Member",Foreground=SmsInk,FontSize=11}};DockPanel.SetDock(tag,Dock.Right);row.Children.Add(tag);
+ var labels=new StackPanel{Margin=new Thickness(12,0,8,0),VerticalAlignment=VerticalAlignment.Center};labels.Children.Add(new TextBlock{Text=name,Foreground=SmsInk,FontSize=14,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});labels.Children.Add(new TextBlock{Text="Extension "+m.GetProperty("extension").GetString(),Foreground=SmsMuted,FontSize=11,Margin=new Thickness(0,3,0,0)});row.Children.Add(labels);
+ list.Children.Add(new Border{Background=card,CornerRadius=new CornerRadius(10),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,0,6),Child=row});}
+ panel.Children.Add(new ScrollViewer{Content=list,MaxHeight=440,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden});
+ var done=ButtonFor("Done",()=>dialog.Close());done.Background=new SolidColorBrush(Color.FromRgb(37,99,235));done.Foreground=Brushes.White;done.HorizontalContentAlignment=HorizontalAlignment.Center;done.Margin=new Thickness(0,16,0,0);done.Height=40;panel.Children.Add(done);
+ dialog.Content=new Border{Background=surface,CornerRadius=new CornerRadius(20),BorderBrush=card,BorderThickness=new Thickness(1),Child=panel};dialog.ShowDialog();
  }catch(Exception ex){MessageBox.Show(ex.Message);}
  }
  private bool IsGroup(string n)=>n.StartsWith("group:")&&long.TryParse(n.Substring(6),out _);
