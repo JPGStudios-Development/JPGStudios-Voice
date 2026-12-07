@@ -542,20 +542,48 @@ public partial class MainWindow : Window {
  private readonly System.Windows.Threading.DispatcherTimer trayPoll=new(){Interval=TimeSpan.FromSeconds(5)};
  private void InitVoiceTray(){
  voiceTray=new System.Windows.Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="JPGStudios Voice",Visible=false};
- var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession&&callAgent==null&&declineIncoming==null)Show("Messages");});
+ var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Always ask when closing",null,(_,_)=>Dispatcher.Invoke(()=>{preferences.Remove("closeChoice");SavePreferences();}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();preferences.Remove("closeChoice");SavePreferences();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession&&callAgent==null&&declineIncoming==null)Show("Messages");});
  trayPoll.Tick+=async (_,_)=>{if(!IsVisible&&HasSession)await RefreshSms();};trayPoll.Start();
  System.Windows.Application.Current.SessionEnding+=(_,_)=>{voiceExit=true;};
  }
  private void RestoreVoiceWindow(){Show();WindowState=WindowState.Normal;Activate();if(voiceTray!=null)voiceTray.Visible=false;}
  private void TrayNotice(string title,string body){if(voiceTray!=null&&!doNotDisturb){voiceTray.Visible=true;voiceTray.ShowBalloonTip(5000,title,body,System.Windows.Forms.ToolTipIcon.Info);}}
  private void NotifyMissedCall(string number){if(doNotDisturb)return;TrayNotice("Missed call",ContactName(number)+" ("+number+") called. Open Calls to return the call.");}
+ private void MinimizeVoiceToTray(){if(voiceTray==null)return;voiceTray.Visible=true;Hide();TrayNotice("JPGStudios Voice","Running in the background.");_=RefreshSms();}
+ private void RequestVoiceExit(){voiceExit=true;Dispatcher.BeginInvoke(new Action(Close));}
  protected override void OnClosing(System.ComponentModel.CancelEventArgs e){
- if(!voiceExit&&HasSession){e.Cancel=true;var dialog=new Window{Owner=this,Title="Close JPGStudios Voice?",Width=470,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Background=new SolidColorBrush(darkMode?Color.FromRgb(30,32,36):Colors.White),Foreground=SmsInk};var panel=new StackPanel{Margin=new Thickness(24)};dialog.Content=panel;
- panel.Children.Add(new TextBlock{Text="Close JPGStudios Voice?",FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=SmsInk,TextWrapping=TextWrapping.Wrap});
- void Option(string description,string label,Action action,bool primary=false){panel.Children.Add(new TextBlock{Text=description,Foreground=SmsMuted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,8)});var button=DirectoryButton(label,()=>{dialog.Close();action();},primary);panel.Children.Add(button);}
- Option("Stay connected and receive calls and text notifications while the application runs in the background.","Minimize to system tray",()=>{if(voiceTray==null)return;voiceTray.Visible=true;Hide();TrayNotice("JPGStudios Voice","Running in the background.");_=RefreshSms();},true);
- Option("Calls, text notifications and other application notifications will stop on this device. Active calls will end.","Close application",()=>{voiceExit=true;Dispatcher.BeginInvoke(new Action(Close));});
- var cancel=DirectoryButton("Cancel",()=>dialog.Close());cancel.IsCancel=true;cancel.Margin=new Thickness(0,12,0,0);panel.Children.Add(cancel);dialog.ShowDialog();return;}
+ if(!voiceExit&&HasSession){
+ e.Cancel=true;
+ if(preferences.GetValueOrDefault("closeChoice","")=="tray"&&voiceTray!=null){MinimizeVoiceToTray();return;}
+ var surface=new SolidColorBrush(darkMode?Color.FromRgb(29,30,34):Colors.White);
+ var tile=new SolidColorBrush(darkMode?Color.FromRgb(42,44,49):Color.FromRgb(242,245,249));
+ var ink=new SolidColorBrush(darkMode?Color.FromRgb(245,245,247):Color.FromRgb(30,33,39));
+ var muted=new SolidColorBrush(darkMode?Color.FromRgb(174,180,192):Color.FromRgb(90,99,112));
+ var accent=new SolidColorBrush(Color.FromRgb(37,99,235));
+ var red=new SolidColorBrush(Color.FromRgb(185,28,28));
+ var dialog=new Window{Owner=this,Title="Close JPGStudios Voice?",Width=510,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Foreground=ink};
+ var panel=new StackPanel{Margin=new Thickness(26)};
+ dialog.Content=new Border{Background=surface,CornerRadius=new CornerRadius(22),BorderBrush=tile,BorderThickness=new Thickness(1),Margin=new Thickness(14),Child=panel,Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=26,ShadowDepth=5,Opacity=.28}};
+ var top=new DockPanel{Margin=new Thickness(0,0,0,18)};
+ var close=ButtonFor("×",()=>dialog.Close());close.FontSize=22;close.Width=36;close.Height=32;close.Background=Brushes.Transparent;close.Foreground=ink;close.HorizontalContentAlignment=HorizontalAlignment.Center;DockPanel.SetDock(close,Dock.Right);top.Children.Add(close);
+ top.Children.Add(new TextBlock{Text="JPGSTUDIOS VOICE",Foreground=muted,FontSize=11,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});panel.Children.Add(top);
+ panel.Children.Add(new TextBlock{Text="Leaving Voice?",FontSize=27,FontWeight=FontWeights.SemiBold,Foreground=ink});
+ panel.Children.Add(new TextBlock{Text="Choose what happens when you close the window.",Foreground=muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,22)});
+ var remember=new CheckBox{Content="Remember my choice to minimize to tray",IsChecked=false,Foreground=muted,Margin=new Thickness(2,15,0,5)};
+ void Option(string glyph,string label,string description,Brush color,Action action){
+ var content=new Grid();content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(48)});content.ColumnDefinitions.Add(new ColumnDefinition());
+ content.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=23,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center});
+ var words=new StackPanel{Margin=new Thickness(4,0,0,0)};Grid.SetColumn(words,1);content.Children.Add(words);
+ words.Children.Add(new TextBlock{Text=label,FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White});
+ words.Children.Add(new TextBlock{Text=description,FontSize=12,Foreground=Brushes.White,Opacity=.9,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)});
+ var button=ButtonFor(label,()=>{dialog.Close();action();});button.Content=content;button.Template=PhoneButtonTemplate();button.Background=color;button.Foreground=Brushes.White;button.HorizontalContentAlignment=HorizontalAlignment.Stretch;button.Padding=new Thickness(12,15,14,15);button.Margin=new Thickness(0,0,0,10);panel.Children.Add(button);
+ }
+ Option("\uE73F","Minimize to system tray","Stay online and receive calls and messages in the background.",accent,()=>{if(remember.IsChecked==true){preferences["closeChoice"]="tray";SavePreferences();}MinimizeVoiceToTray();});
+ Option("\uE7E8","Close application","End active calls and stop incoming notifications on this device.",red,RequestVoiceExit);
+ panel.Children.Add(remember);
+ var cancel=ButtonFor("Cancel",()=>dialog.Close());cancel.IsCancel=true;cancel.Background=tile;cancel.Foreground=ink;cancel.HorizontalContentAlignment=HorizontalAlignment.Center;cancel.Padding=new Thickness(12);cancel.Margin=new Thickness(0,12,0,0);panel.Children.Add(cancel);
+ dialog.Loaded+=(_,_)=>{cancel.Focus();AnimateIn(panel,220,8);};dialog.ShowDialog();return;
+ }
  base.OnClosing(e);if(!e.Cancel){trayPoll.Stop();reconnectTimer.Stop();smsTimer?.Stop();voiceUpdateTimer.Stop();try{StopSip();}catch{}voiceTray?.Dispose();voiceTray=null;}
  }
  private string smsConnectionState="Not checked";
