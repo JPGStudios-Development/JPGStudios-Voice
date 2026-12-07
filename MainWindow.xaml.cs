@@ -1026,12 +1026,12 @@ public partial class MainWindow : Window {
  private void AnimateSms(FrameworkElement element,double distance){if(!motionEnabled||!SystemParameters.ClientAreaAnimation)return;var shift=new TranslateTransform(0,distance);element.RenderTransform=shift;var ease=new CubicEase{EasingMode=EasingMode.EaseOut};element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(180)){EasingFunction=ease});shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(distance,0,TimeSpan.FromMilliseconds(220)){EasingFunction=ease});}
  private readonly System.Collections.Generic.Dictionary<long,long[]> messageAttachmentIds=new();
  private readonly System.Collections.Generic.Dictionary<long,System.Windows.Media.Imaging.BitmapImage> attachmentThumbnails=new();
- private StackPanel BuildMessageContent(SmsEntry m){
- var panel=new StackPanel();var caption=SmsBody(m.Body);panel.Children.Add(caption);
- if(m.InternalId>0)_=PopulateMessageImages(m,panel,caption);
+ private StackPanel BuildMessageContent(SmsEntry m,bool grouped){
+ var panel=new StackPanel();var caption=SmsBody(m.Body);var bubble=new Border{CornerRadius=grouped?(m.Outgoing?new CornerRadius(18,5,18,18):new CornerRadius(5,18,18,18)):new CornerRadius(18),Padding=new Thickness(15,9,15,9),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=caption};panel.Children.Add(bubble);
+ if(m.InternalId>0)_=PopulateMessageImages(m,panel,bubble);
  return panel;
  }
- private async System.Threading.Tasks.Task PopulateMessageImages(SmsEntry m,StackPanel panel,TextBlock caption){
+ private async System.Threading.Tasks.Task PopulateMessageImages(SmsEntry m,StackPanel panel,Border caption){
  var session=messagingCookies;
  try{
  if(!messageAttachmentIds.TryGetValue(m.InternalId,out var ids)){
@@ -1050,7 +1050,7 @@ public partial class MainWindow : Window {
  }
  if(!HasSession||messagingCookies!=session)return;
  var button=new Button{Padding=new Thickness(0),Margin=new Thickness(0,4,0,2),Background=Brushes.Transparent,BorderThickness=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Left,ToolTip="Open image"};
- button.Content=bitmap!=null?(object)new System.Windows.Controls.Image{Source=bitmap,MaxWidth=320,MaxHeight=240,Stretch=Stretch.Uniform}:new TextBlock{Text="Open image",Foreground=SmsInk};
+ if(bitmap!=null){double scale=Math.Min(320.0/bitmap.PixelWidth,240.0/bitmap.PixelHeight);var tile=new Border{Width=bitmap.PixelWidth*scale,Height=bitmap.PixelHeight*scale,CornerRadius=new CornerRadius(12),Background=new ImageBrush(bitmap){Stretch=Stretch.UniformToFill}};button.Content=tile;button.Template=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))};}else button.Content=new TextBlock{Text="Open image",Foreground=SmsInk};
  button.Click+=async (_,_)=>await ViewImages(m.InternalId);panel.Children.Insert(panel.Children.IndexOf(caption),button);
  }
  }catch{ /* Keep ordinary message text visible when attachments cannot be loaded. */ }
@@ -1060,7 +1060,7 @@ public partial class MainWindow : Window {
  for(int index=start;index<current.Length;index++){var m=current[index];bool grouped=index>0&&current[index-1].Outgoing==m.Outgoing&&current[index-1].Employee==m.Employee&&current[index-1].Time.ToLocalTime().Date==m.Time.ToLocalTime().Date&&(m.Time-current[index-1].Time).TotalMinutes<=2;
  var local=m.Time.ToLocalTime();if(day!=local.Date){day=local.Date;smsThread.Children.Add(new TextBlock{Text=day==DateTime.Today?"Today":local.ToString("MMMM d, yyyy"),Foreground=SmsMuted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,18,0,12),FontSize=12});}
  var stack=new StackPanel{HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(22,grouped?1:9,22,3),MaxWidth=Math.Max(160,Math.Min(520,MessageWorkspace.ActualWidth*.7))};
- stack.Children.Add(new Border{CornerRadius=grouped?(m.Outgoing?new CornerRadius(18,5,18,18):new CornerRadius(5,18,18,18)):new CornerRadius(18),Padding=new Thickness(15,9,15,9),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=BuildMessageContent(m)});
+ stack.Children.Add(BuildMessageContent(m,grouped));
  if(grouped&&smsThread.Children.Count>0&&smsThread.Children[smsThread.Children.Count-1] is StackPanel previous&&previous.Children.Count>1&&current[index-1].Status==m.Status)previous.Children[previous.Children.Count-1].Visibility=Visibility.Collapsed;
  stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&!string.IsNullOrWhiteSpace(m.Employee)?" · "+m.Employee:"")+(m.Outgoing?m.Status=="read"?" · Read":m.Status=="delivered"?" · Delivered":m.Status=="sent"?" · Sent":"":"")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);if(append)AnimateSms(stack,8);}
  smsRendered=current;smsRenderedNumber=smsSelected;smsRenderedDark=darkMode;if(switched)AnimateSms(smsThread,5);
