@@ -617,32 +617,11 @@ public partial class MainWindow : Window {
  private readonly System.Windows.Threading.DispatcherTimer trayPoll=new(){Interval=TimeSpan.FromSeconds(5)};
  private System.Drawing.Icon LoadCompanyTrayIcon(){
  try{
- var resource=System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/JPGStudios%20Productions%20LLC..png"));
- if(resource!=null){
- using var stream=resource.Stream;
- using var original=new System.Drawing.Bitmap(stream);
- int left=original.Width,top=original.Height,right=-1,bottom=-1;
- for(int y=0;y<original.Height;y++)for(int x=0;x<original.Width;x++){if(original.GetPixel(x,y).A>32){left=Math.Min(left,x);top=Math.Min(top,y);right=Math.Max(right,x);bottom=Math.Max(bottom,y);}}
- if(right>=left){
- using var bitmap=new System.Drawing.Bitmap(64,64);
- using(var graphics=System.Drawing.Graphics.FromImage(bitmap)){
- graphics.Clear(System.Drawing.Color.Transparent);
- graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
- var source=new System.Drawing.Rectangle(left,top,right-left+1,bottom-top+1);
- double scale=Math.Min(60.0/source.Width,60.0/source.Height);
- int w=Math.Max(1,(int)(source.Width*scale)),h=Math.Max(1,(int)(source.Height*scale));
- graphics.DrawImage(original,new System.Drawing.Rectangle((64-w)/2,(64-h)/2,w,h),source,System.Drawing.GraphicsUnit.Pixel);
- }
- var handle=bitmap.GetHicon();
- try{using var borrowed=System.Drawing.Icon.FromHandle(handle);return (System.Drawing.Icon)borrowed.Clone();}
- finally{DestroyCompanyIcon(handle);}
- }
- }
+ var resource=System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/obj/Company.ico"));
+ if(resource!=null){using var stream=resource.Stream;var size=System.Windows.Forms.SystemInformation.SmallIconSize;using var icon=new System.Drawing.Icon(stream,size.Width,size.Height);return (System.Drawing.Icon)icon.Clone();}
  }catch(Exception ex){System.Diagnostics.Debug.WriteLine("Company tray icon: "+ex.Message);}
  return System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath??System.Reflection.Assembly.GetExecutingAssembly().Location)??System.Drawing.SystemIcons.Application;
  }
- [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="DestroyIcon")]
- private static extern bool DestroyCompanyIcon(IntPtr handle);
  private void InitVoiceTray(){
  InitNativeNotifications();
  var companyIcon=LoadCompanyTrayIcon();
