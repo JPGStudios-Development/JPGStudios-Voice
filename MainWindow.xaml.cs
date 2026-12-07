@@ -309,7 +309,7 @@ public partial class MainWindow : Window {
  var overlay=CreateServiceOverlay("Connecting your phone","Contacting FreePBX…",out var heading,out var status,out var progress,out var action);
  var parentProgress=startupProgress;if(parentProgress!=null){progress.Value=parentProgress.Value;progress.ValueChanged+=(_,e)=>parentProgress.Value=Math.Max(parentProgress.Value,e.NewValue);}
  var clock=System.Diagnostics.Stopwatch.StartNew();bool cancelled=false;action.Content="Cancel";action.Visibility=Visibility.Visible;
- action.Click+=(_,_)=>{cancelled=true;StopSip();RemoveServiceOverlay(overlay);};
+ action.Click+=(_,_)=>{if(cancelled)return;cancelled=true;action.IsEnabled=false;try{StopSip();}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);}try{MessageBox.Show(this,"Startup canceled. JPGStudios Voice will now close.","JPGStudios Voice",MessageBoxButton.OK,MessageBoxImage.Information);}finally{Application.Current.Shutdown();Environment.Exit(0);}};
  bool retry=false;
  try{
  sipProgress=message=>{if(!cancelled)status.Text=message;};
