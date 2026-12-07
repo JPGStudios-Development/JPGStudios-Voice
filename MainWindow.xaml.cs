@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Toolkit.Uwp.Notifications;
 using System.Windows;
 using System.Windows.Controls;
@@ -1039,8 +1040,16 @@ public partial class MainWindow : Window {
  private void AnimateSms(FrameworkElement element,double distance){if(!motionEnabled||!SystemParameters.ClientAreaAnimation)return;var shift=new TranslateTransform(0,distance);element.RenderTransform=shift;var ease=new CubicEase{EasingMode=EasingMode.EaseOut};element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(180)){EasingFunction=ease});shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(distance,0,TimeSpan.FromMilliseconds(220)){EasingFunction=ease});}
  private readonly System.Collections.Generic.Dictionary<long,long[]> messageAttachmentIds=new();
  private readonly System.Collections.Generic.Dictionary<long,System.Windows.Media.Imaging.BitmapImage> attachmentThumbnails=new();
+ private static int EmojiOnlyCount(string body){
+ var elements=System.Globalization.StringInfo.GetTextElementEnumerator(body.Trim());int count=0;
+ while(elements.MoveNext()){
+ string element=elements.GetTextElement();if(string.IsNullOrWhiteSpace(element))continue;
+ bool emoji=false;foreach(var rune in element.EnumerateRunes()){int v=rune.Value;if((v>=0x1F000&&v<=0x1FAFF)||(v>=0x2600&&v<=0x27BF)||v==0x20E3||v==0xFE0F||v==0x00A9||v==0x00AE||v==0x203C||v==0x2049||v==0x2122||v==0x2139||v==0x2B50||v==0x2B55)emoji=true;}
+ if(!emoji)return 0;count++;
+ }return count;
+ }
  private StackPanel BuildMessageContent(SmsEntry m,bool grouped){
- var panel=new StackPanel();var caption=SmsBody(m.Body);var bubble=new Border{CornerRadius=grouped?(m.Outgoing?new CornerRadius(18,5,18,18):new CornerRadius(5,18,18,18)):new CornerRadius(18),Padding=new Thickness(15,9,15,9),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=caption};panel.Children.Add(bubble);
+ var panel=new StackPanel();var caption=SmsBody(m.Body);var bubble=new Border{CornerRadius=grouped?(m.Outgoing?new CornerRadius(18,5,18,18):new CornerRadius(5,18,18,18)):new CornerRadius(18),Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=caption};int emojis=EmojiOnlyCount(m.Body);if(emojis>0){caption.FontSize=emojis switch{1=>48,2=>42,3=>36,4=>30,_=>18};bubble.Background=Brushes.Transparent;bubble.Padding=new Thickness(0,2,0,2);}bubble.HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left;panel.Children.Add(bubble);
  if(m.InternalId>0)_=PopulateMessageImages(m,panel,bubble);
  return panel;
  }
@@ -1072,9 +1081,9 @@ public partial class MainWindow : Window {
  if(smsThread==null||smsScroll==null)return;var current=smsEntries.Where(m=>m.Number==smsSelected).OrderBy(m=>m.Time).ToArray();bool switched=smsRenderedNumber!=smsSelected;bool same=!switched&&smsRenderedDark==darkMode;bool follow=bottom||smsScroll.ScrollableHeight-smsScroll.VerticalOffset<60;double offset=smsScroll.VerticalOffset;bool append=same&&smsRendered.Length>0&&smsThread.Children.Count>0&&current.Length>=smsRendered.Length&&current.Take(smsRendered.Length).SequenceEqual(smsRendered);if(append&&current.Length==smsRendered.Length){if(bottom)smsScroll.ScrollToEnd();return;}int start=append?smsRendered.Length:0;if(!append)smsThread.Children.Clear();DateTime? day=start>0?current[start-1].Time.ToLocalTime().Date:null;
  for(int index=start;index<current.Length;index++){var m=current[index];bool grouped=index>0&&current[index-1].Outgoing==m.Outgoing&&current[index-1].Employee==m.Employee&&current[index-1].Time.ToLocalTime().Date==m.Time.ToLocalTime().Date&&(m.Time-current[index-1].Time).TotalMinutes<=2;
  var local=m.Time.ToLocalTime();if(day!=local.Date){day=local.Date;smsThread.Children.Add(new TextBlock{Text=day==DateTime.Today?"Today":local.ToString("MMMM d, yyyy"),Foreground=SmsMuted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,18,0,12),FontSize=12});}
- var stack=new StackPanel{HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(22,grouped?1:9,22,3),MaxWidth=Math.Max(160,Math.Min(520,MessageWorkspace.ActualWidth*.7))};
+ var stack=new StackPanel{HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(22,grouped?1:12,22,2),MaxWidth=Math.Max(160,Math.Min(520,MessageWorkspace.ActualWidth*.7))};
  stack.Children.Add(BuildMessageContent(m,grouped));
- if(grouped&&smsThread.Children.Count>0&&smsThread.Children[smsThread.Children.Count-1] is StackPanel previous&&previous.Children.Count>1&&current[index-1].Status==m.Status)previous.Children[previous.Children.Count-1].Visibility=Visibility.Collapsed;
+ if(grouped&&smsThread.Children.Count>0&&smsThread.Children[smsThread.Children.Count-1] is StackPanel previous&&previous.Children.Count>1 )previous.Children[previous.Children.Count-1].Visibility=Visibility.Collapsed;
  stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&!string.IsNullOrWhiteSpace(m.Employee)?" · "+m.Employee:"")+(m.Outgoing?m.Status=="read"?" · Read":m.Status=="delivered"?" · Delivered":m.Status=="sent"?" · Sent":"":"")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);if(append)AnimateSms(stack,8);}
  smsRendered=current;smsRenderedNumber=smsSelected;smsRenderedDark=darkMode;if(switched)AnimateSms(smsThread,5);
  var selected=smsSelected;Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>{if(page!="Messages"||smsSelected!=selected||smsScroll==null)return;if(follow)smsScroll.ScrollToEnd();else if(!append)smsScroll.ScrollToVerticalOffset(offset);}));
