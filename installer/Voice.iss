@@ -14,7 +14,7 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} v{#MyAppVersion} Alpha
 AppPublisher=JPGStudios Productions LLC
 AppPublisherURL=https://www.jpgstudiosproductionsllc.com
-AppUpdatesURL=https://github.com/JPGStudios-Development/JPGStudios-Voice-Releases/releases
+AppUpdatesURL=https://github.com/JPGStudios-Development/JPGStudios-Voice/releases
 DefaultDirName={localappdata}\Programs\JPGStudios\Voice
 DefaultGroupName=JPGStudios Productions LLC
 OutputDir=..\Output
@@ -63,3 +63,5 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent
