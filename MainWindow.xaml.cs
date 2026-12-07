@@ -876,7 +876,7 @@ public partial class MainWindow : Window {
  private void UpdateSmsHeader(){if(smsHeader==null)return;if(MessageHeading.Parent is Panel oldLabels)oldLabels.Children.Remove(MessageHeading);smsHeader.Children.Clear();smsHeader.ColumnDefinitions.Clear();smsHeader.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});smsHeader.ColumnDefinitions.Add(new ColumnDefinition());smsHeader.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});var number=smsSelected;var avatar=ContactAvatar(number.Length==0?"?":SmsName(number),42);avatar.Margin=new Thickness(0,0,12,0);smsHeader.Children.Add(avatar);var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center};MessageHeading.Margin=new Thickness(0);labels.Children.Add(MessageHeading);if(number.Length==0)labels.Children.Add(new TextBlock{Text="Start a conversation",Foreground=SmsMuted,FontSize=12,Margin=new Thickness(0,4,0,0)});if(number.Length>0)labels.Children.Add(new TextBlock{Text=InternalNumber(number)?"Extension "+number:FindVoiceContact(number)!=null?SmsNumber(number):"Phone number",Foreground=SmsMuted,FontSize=12,Margin=new Thickness(0,3,0,0)});Grid.SetColumn(labels,1);smsHeader.Children.Add(labels);if(number.Length==0)return;var actions=new StackPanel{Orientation=Orientation.Horizontal};var call=ContactAction("",()=>{Navigate("Calls");DialInput.Text=number;if(VoiceCallButton.IsEnabled&&callAgent==null)VoiceCallClick(VoiceCallButton,new RoutedEventArgs());});call.Content=MakeIcon("Calls");call.Width=42;call.Padding=new Thickness(10);call.ToolTip="Call this number";actions.Children.Add(call);var more=ContactAction("⋮",()=>{});more.Width=42;more.FontSize=23;more.Padding=new Thickness(6);more.Margin=new Thickness(8,0,0,0);more.ToolTip="Conversation options";more.Click+=(_,_)=>{var menu=VoiceMenu();VoiceMenuItem(menu,"Copy phone number",()=>Clipboard.SetText(number));VoiceMenuItem(menu,FindVoiceContact(number)!=null?"View contact":"Add to contacts",()=>{var contact=FindVoiceContact(number);if(contact!=null){Show("Contacts");ShowVoiceContact(contact);}else{Show("Contacts");EditVoiceContact(null,number);}});menu.PlacementTarget=more;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Relative;menu.HorizontalOffset=-175;menu.VerticalOffset=46;menu.IsOpen=true;};actions.Children.Add(more);Grid.SetColumn(actions,2);smsHeader.Children.Add(actions);}
  private void OpenMessaging(){
  if(smsHeader==null&&MessageHeading.Parent is StackPanel header){header.Children.Remove(MessageHeading);smsHeader=new Grid{Margin=new Thickness(8,4,8,12)};header.Children.Insert(0,smsHeader);}UpdateSmsHeader();
- if(smsSend==null && MessageDraft.Parent is Grid composer && composer.Parent is Border border && border.Parent is Grid grid){foreach(var child in grid.Children)if(child is Button b){smsSend=b;b.Template=PhoneButtonTemplate();b.ToolTip="Send message";b.Click+=async (_,_)=>await SendSms();break;} AddEmojiPicker(composer);AddImagePicker(composer);}
+ if(smsSend==null && MessageDraft.Parent is Grid composer && composer.Parent is Border border && border.Parent is Grid grid){foreach(var child in grid.Children)if(child is Button b){smsSend=b;b.Template=PhoneButtonTemplate();b.ToolTip="Send message";b.Click+=async (_,_)=>await SendSms();break;} AddEmojiPicker(composer);AddImagePicker(composer);InstallAttachmentPreview(grid);}
  if(smsScroll==null){smsThread=new StackPanel{VerticalAlignment=VerticalAlignment.Bottom};var smsHost=new Grid();smsHost.Children.Add(smsThread);smsScroll=new ScrollViewer{Content=smsHost,VerticalContentAlignment=VerticalAlignment.Bottom,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,Margin=new Thickness(0,4,0,12)};Grid.SetRow(smsScroll,1);MessageWorkspace.Children.Insert(1,smsScroll);smsScroll.SizeChanged+=(_,_)=>{if(smsThread!=null&&smsScroll!=null)smsHost.MinHeight=Math.Max(0,smsScroll.ViewportHeight);};smsScroll.ScrollChanged+=(_,e)=>{if(smsThread!=null&&smsScroll!=null&&e.ViewportHeightChange!=0)smsHost.MinHeight=Math.Max(0,smsScroll.ViewportHeight);};MessageHint.VerticalAlignment=VerticalAlignment.Bottom;MessageHint.Margin=new Thickness(8,0,8,4);MessageHint.IsHitTestVisible=false;MessageDraft.PreviewKeyDown+=async (_,e)=>{if(e.Key==System.Windows.Input.Key.Enter&&System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.None){e.Handled=true;await SendSms();}};}
  if(smsSend!=null){smsSend.IsEnabled=HasSession;smsSend.Background=new SolidColorBrush(Color.FromRgb(37,99,235));smsSend.Foreground=Brushes.White;}
  smsSnapshot="";RenderSmsList();RenderSmsThread(true);
@@ -885,7 +885,34 @@ public partial class MainWindow : Window {
  }
  private readonly System.Collections.Generic.List<string> pendingImages=new();
  private Button? imagePicker;
- private void ClearImages(){pendingImages.Clear();if(imagePicker!=null){imagePicker.Content="＋";imagePicker.ToolTip="Attach images";}}
+ private void ClearImages(){pendingImages.Clear();RefreshAttachmentPreview();}
+ private StackPanel? attachmentPreviewItems;
+ private Border? attachmentPreviewHost;
+ private void InstallAttachmentPreview(Grid grid){
+ grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+ grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+ foreach(UIElement child in grid.Children)Grid.SetRow(child,1);
+ attachmentPreviewItems=new StackPanel{Orientation=Orientation.Horizontal};
+ attachmentPreviewHost=new Border{Visibility=Visibility.Collapsed,CornerRadius=new CornerRadius(12),Padding=new Thickness(8),Margin=new Thickness(0,0,0,6),Background=new SolidColorBrush(darkMode?Color.FromRgb(36,36,36):Color.FromRgb(247,249,252)),Child=new ScrollViewer{Content=attachmentPreviewItems,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled}};
+ Grid.SetColumnSpan(attachmentPreviewHost,2);grid.Children.Add(attachmentPreviewHost);RefreshAttachmentPreview();
+ }
+ private void RefreshAttachmentPreview(){
+ if(imagePicker!=null){imagePicker.Content=pendingImages.Count==0?"＋":pendingImages.Count.ToString();imagePicker.ToolTip=pendingImages.Count==0?"Attach images":pendingImages.Count+" images attached";}
+ if(attachmentPreviewItems==null||attachmentPreviewHost==null)return;
+ attachmentPreviewItems.Children.Clear();attachmentPreviewHost.Visibility=pendingImages.Count==0?Visibility.Collapsed:Visibility.Visible;
+ attachmentPreviewHost.Background=new SolidColorBrush(darkMode?Color.FromRgb(36,36,36):Color.FromRgb(247,249,252));
+ foreach(var path in pendingImages.ToArray()){
+ var tile=new Grid{Width=112,Height=104,Margin=new Thickness(0,0,8,0)};
+ var frame=new Border{CornerRadius=new CornerRadius(8),Background=new SolidColorBrush(Color.FromRgb(70,70,70)),ClipToBounds=true,Height=80,VerticalAlignment=VerticalAlignment.Top};
+ try{var bitmap=new System.Windows.Media.Imaging.BitmapImage();using var stream=System.IO.File.OpenRead(path);bitmap.BeginInit();bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bitmap.DecodePixelWidth=224;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();frame.Child=new System.Windows.Controls.Image{Source=bitmap,Stretch=Stretch.UniformToFill};}
+ catch{frame.Child=new TextBlock{Text="Image",Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};}
+ tile.Children.Add(frame);
+ var remove=new Button{Content="×",Width=24,Height=24,FontSize=16,Padding=new Thickness(0),Background=new SolidColorBrush(Color.FromRgb(35,35,35)),Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,3,3,0),ToolTip="Remove attachment"};
+ remove.Click+=(_,_)=>{if(MessageDraft.IsReadOnly)return;pendingImages.Remove(path);RefreshAttachmentPreview();};tile.Children.Add(remove);
+ tile.Children.Add(new TextBlock{Text=System.IO.Path.GetFileName(path),Foreground=SmsMuted,FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Bottom,ToolTip=System.IO.Path.GetFileName(path)});
+ attachmentPreviewItems.Children.Add(tile);
+ }
+ }
  private void AddImagePicker(Grid composer){
  MessageDraft.Margin=new Thickness(0,0,72,0);
  imagePicker=new Button{Content="＋",Width=32,Height=32,FontSize=18,Padding=new Thickness(0),Margin=new Thickness(0,0,36,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Foreground=SmsMuted,ToolTip="Attach images"};
@@ -897,9 +924,9 @@ public partial class MainWindow : Window {
  var dialog=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Filter="Images|*.png;*.jpg;*.jpeg;*.webp"};
  if(dialog.ShowDialog()!=true)return;
  foreach(var path in dialog.FileNames){if(pendingImages.Count>=5)break;var info=new System.IO.FileInfo(path);if(info.Length>0&&info.Length<=10485760&&!pendingImages.Contains(path))pendingImages.Add(path);else MessageHint.Text="Images must be 10 MB or smaller.";}
- if(imagePicker!=null){imagePicker.Content=pendingImages.Count==0?"＋":pendingImages.Count.ToString();imagePicker.ToolTip=pendingImages.Count+" images attached";}
+ RefreshAttachmentPreview();
  });
- foreach(var path in pendingImages.ToArray())VoiceMenuItem(menu,"Remove "+System.IO.Path.GetFileName(path),()=>{pendingImages.Remove(path);if(imagePicker!=null)imagePicker.Content=pendingImages.Count==0?"＋":pendingImages.Count.ToString();});
+ foreach(var path in pendingImages.ToArray())VoiceMenuItem(menu,"Remove "+System.IO.Path.GetFileName(path),()=>{pendingImages.Remove(path);RefreshAttachmentPreview();});
  VoiceMenuItem(menu,"Clear attachments",ClearImages);menu.PlacementTarget=imagePicker;menu.IsOpen=true;
  };
  }
