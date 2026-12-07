@@ -1004,9 +1004,9 @@ public partial class MainWindow : Window {
  var surface=new SolidColorBrush(darkMode?Color.FromRgb(24,24,24):Colors.White);
  var card=new SolidColorBrush(darkMode?Color.FromRgb(38,38,38):Color.FromRgb(241,245,249));
  var blue=new SolidColorBrush(Color.FromRgb(37,99,235));
- var panel=new StackPanel{Margin=new Thickness(26)};
+ var panel=new StackPanel{Margin=new Thickness(24)};
  TextBlock Label(string t,int size,Brush ink)=>new TextBlock{Text=t,FontSize=size,Foreground=ink,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};
- panel.Children.Add(Label("Create a group",26,SmsInk));panel.Children.Add(Label("Bring your team together in one conversation.",13,SmsMuted));
+ var top=new DockPanel();var close=ButtonFor("×",()=>System.Windows.Window.GetWindow(panel)?.Close());close.Width=32;close.Height=32;close.Background=Brushes.Transparent;close.Foreground=SmsMuted;close.FontSize=22;DockPanel.SetDock(close,Dock.Right);top.Children.Add(close);top.Children.Add(Label("Create a group",24,SmsInk));panel.Children.Add(top);panel.Children.Add(Label("Bring your team together in one conversation.",13,SmsMuted));
  panel.Children.Add(Label("Group name",13,SmsInk));
  var name=new TextBox{Height=42,MaxLength=100,FontSize=15,Padding=new Thickness(10,8,10,8),Background=card,Foreground=SmsInk,BorderBrush=SmsMuted,CaretBrush=SmsInk,Margin=new Thickness(0,0,0,18)};panel.Children.Add(name);
  panel.Children.Add(Label("Select members",16,SmsInk));var counter=Label("0 selected · Choose at least two coworkers",12,SmsMuted);panel.Children.Add(counter);
@@ -1015,11 +1015,11 @@ public partial class MainWindow : Window {
  var own=preferences.GetValueOrDefault("sipExtension","");var ownName=ProfileValue("name");
  foreach(var p in directory.RootElement.GetProperty("employees").EnumerateArray()){
  var ext=p.GetProperty("extension").GetString()??"";var display=p.GetProperty("display_name").GetString()??ext;if(ext==own||string.Equals(display,ownName,StringComparison.OrdinalIgnoreCase))continue;
- var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(ContactAvatar(display,36));var labels=new StackPanel{Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};labels.Children.Add(Label(display,14,SmsInk));labels.Children.Add(Label("Extension "+ext,11,SmsMuted));row.Children.Add(labels);
- var cb=new CheckBox{Content=row,Tag=ext,Foreground=SmsInk,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(8),Margin=new Thickness(0,2,0,2)};choices.Add(cb);members.Children.Add(new Border{Background=card,CornerRadius=new CornerRadius(10),Padding=new Thickness(8,3,8,3),Margin=new Thickness(0,0,0,5),Child=cb});}
- panel.Children.Add(new ScrollViewer{Content=members,MaxHeight=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
- var dialog=new Window{Title="New group • JPGStudios Voice",Owner=this,Width=480,Height=690,MinHeight=440,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=surface,Foreground=SmsInk,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
- var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
+ var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(ContactAvatar(display,32));var labels=new StackPanel{Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};labels.Children.Add(new TextBlock{Text=display,FontSize=13,Foreground=SmsInk,FontWeight=FontWeights.SemiBold});labels.Children.Add(new TextBlock{Text="Extension "+ext,FontSize=11,Foreground=SmsMuted,Margin=new Thickness(0,3,0,0)});row.Children.Add(labels);
+ var cb=new CheckBox{Content=row,Tag=ext,Foreground=SmsInk,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(8,2,8,2),Margin=new Thickness(0)};choices.Add(cb);members.Children.Add(new Border{Background=card,CornerRadius=new CornerRadius(10),Padding=new Thickness(10,5,10,5),Margin=new Thickness(0,0,0,5),Child=cb});}
+ panel.Children.Add(new ScrollViewer{Content=members,MaxHeight=340,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden});
+ var dialog=new Window{Title="New group • JPGStudios Voice",Owner=this,Width=480,Height=690,MinHeight=440,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,AllowsTransparency=true,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Brushes.Transparent,Foreground=SmsInk,Content=new Border{Background=surface,CornerRadius=new CornerRadius(20),BorderBrush=card,BorderThickness=new Thickness(1),Child=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden}}};
+ top.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==System.Windows.Input.MouseButtonState.Pressed)dialog.DragMove();};var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
  var cancel=ButtonFor("Cancel",()=>dialog.Close());cancel.Background=card;cancel.Foreground=SmsInk;cancel.Padding=new Thickness(20,10,20,10);cancel.Margin=new Thickness(0,0,8,0);actions.Children.Add(cancel);
  var create=new Button{Content="Create group",Height=42,Padding=new Thickness(20,0,20,0),Background=blue,Foreground=Brushes.White,Template=PhoneButtonTemplate(),IsEnabled=false};actions.Children.Add(create);panel.Children.Add(actions);
  void Validate(){int n=choices.Count(x=>x.IsChecked==true);counter.Text=n+" selected · Choose at least two coworkers";create.IsEnabled=n>=2&&!string.IsNullOrWhiteSpace(name.Text);}
