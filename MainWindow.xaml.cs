@@ -871,18 +871,37 @@ public partial class MainWindow : Window {
  if(smsTimer==null){smsTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};smsTimer.Tick+=async (_,_)=>{if(HasSession&&page=="Messages")await RefreshSms();};smsTimer.Start();}
  _=RefreshSms();
  }
+ private readonly System.Collections.Generic.List<string> recentEmoji=new();
  private void AddEmojiPicker(Grid composer){
- var button=new Button{Content="☺",FontSize=20,Width=32,Height=32,Padding=new Thickness(0),Margin=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Foreground=SmsMuted,ToolTip="Insert emoji"};
- MessageDraft.Margin=new Thickness(0,0,36,0);
- composer.Children.Add(button);
+ var button=new Button{Content="☺",FontSize=20,Width=32,Height=32,Padding=new Thickness(0),Margin=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Foreground=SmsMuted,ToolTip="Emoji keyboard"};
+ MessageDraft.Margin=new Thickness(0,0,36,0);composer.Children.Add(button);
  button.Click+=(_,_)=>{
  if(!HasSession||MessageDraft.IsReadOnly)return;
- var panel=new System.Windows.Controls.Primitives.UniformGrid{Columns=8,Margin=new Thickness(6)};
- var popup=new System.Windows.Controls.Primitives.Popup{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,StaysOpen=false,AllowsTransparency=true};
- foreach(var emoji in new[]{"😀","😂","😊","😍","😎","😭","😅","🤔","😬","😴","😮","😡","🥳","🙌","👏","👍","👎","❤️","🔥","🎉","💯","✅","👀","🙏","💀","🤝","🚀","✨","💙","😇","🤣","🙂"}){
- var item=new Button{Content=emoji,FontFamily=new System.Windows.Media.FontFamily("Segoe UI Emoji"),FontSize=22,Width=36,Height=36,Padding=new Thickness(0),Margin=new Thickness(1),Background=Brushes.Transparent,Foreground=SmsInk,HorizontalContentAlignment=HorizontalAlignment.Center};
- item.Click+=(_,_)=>{if(!MessageDraft.IsReadOnly){MessageDraft.SelectedText=emoji;MessageDraft.SelectionLength=0;MessageDraft.Focus();}popup.IsOpen=false;};panel.Children.Add(item);}
- popup.Child=new Border{Background=new SolidColorBrush(darkMode?Color.FromRgb(36,36,36):Colors.White),BorderBrush=SmsMuted,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Child=panel};popup.IsOpen=true;
+ var categories=new (string Name,string Icon,string Items)[]{
+ ("Recent","◷",""),
+ ("Smileys","😀","😀 😃 😄 😁 😆 😅 😂 🤣 🥲 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👻 👽 🤖 😴 🤤 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐"),
+ ("People","👋","👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 💪 🦾 🦵 🦶 👂 👃 🧠 👀 👁️ 👅 👄 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 👮 👷 💂 🕵️ 👩‍💻 👨‍💻 🧑‍🎨 🧑‍🚀"),
+ ("Animals","🐻","🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🕷️ 🦂 🐢 🐍 🦎 🦖 🐙 🦑 🦐 🦀 🐠 🐟 🐬 🐳 🦈 🌵 🌲 🌳 🌴 🌱 🌿 🍀 🌷 🌹 🌻 🌸 🌼"),
+ ("Food","🍔","🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥝 🍅 🥑 🍆 🥔 🥕 🌽 🌶️ 🥒 🥬 🥦 🍄 🥜 🍞 🥐 🥖 🧀 🥚 🍳 🥓 🥞 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍣 🍱 🍦 🍩 🍪 🎂 🍰 🍫 🍿 ☕ 🥤 🧋"),
+ ("Activities","⚽","⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🥋 🎯 🛹 🛼 🏆 🥇 🥈 🥉 🎮 🕹️ 🎲 🧩 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎸 🎻 🎺 🎭 🎪 🎟️ 🎉 🎊 🎈 🎁"),
+ ("Travel","🚗","🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🏍️ 🛵 🚲 🛴 🚨 🚔 🚍 🚘 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🚁 🚀 🛸 🚢 ⛵ ⚓ 🗺️ 🏠 🏢 🏨 🏫 🏥 🏦 🏪 🏰 🗼 🗽 ⛲ 🌋 🏔️ 🏕️ 🏖️ 🌅 🌃"),
+ ("Objects","💡","⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💾 💿 📷 📸 📹 🎥 📞 ☎️ 📺 📻 🎙️ ⏰ ⌛ 🔋 🔌 💡 🔦 🕯️ 💸 💵 💳 💎 🔧 🔨 ⚙️ 🧰 🔑 🔒 🔓 📚 📖 📝 ✏️ 📌 📎 📁 📂 📅 📊 📈 📉 📦 ✉️ 📬 🛒 🧸"),
+ ("Symbols","❤️","❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❤️‍🔥 💕 💞 💓 💗 💖 💘 💝 ✨ ⭐ 🌟 💫 🔥 💯 ✅ ❌ ❗ ❓ ⚠️ 🚫 ⛔ ♻️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔷 🔶 ➕ ➖ ➗ ✖️ ✔️ ☑️ ♾️ 🎵 🎶")};
+ var popup=new System.Windows.Controls.Primitives.Popup{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Top,HorizontalOffset=-310,StaysOpen=false,AllowsTransparency=true};
+ var root=new DockPanel{Width=350,Margin=new Thickness(12)};
+ var title=new TextBlock{Text="Emoji",FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=SmsInk,Margin=new Thickness(4,0,0,8)};DockPanel.SetDock(title,Dock.Top);root.Children.Add(title);
+ var tabs=new System.Windows.Controls.Primitives.UniformGrid{Columns=categories.Length,Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(tabs,Dock.Top);root.Children.Add(tabs);
+ var heading=new TextBlock{Foreground=SmsMuted,FontSize=12,Margin=new Thickness(4,0,0,6)};DockPanel.SetDock(heading,Dock.Top);root.Children.Add(heading);
+ var panel=new System.Windows.Controls.Primitives.UniformGrid{Columns=8};
+ var scroll=new ScrollViewer{Content=panel,Height=250,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};root.Children.Add(scroll);
+ void ShowCategory(int index){
+ heading.Text=categories[index].Name;panel.Children.Clear();scroll.ScrollToTop();
+ var items=index==0?recentEmoji.ToArray():categories[index].Items.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+ foreach(var emoji in items){var item=new Button{Content=emoji,FontFamily=new System.Windows.Media.FontFamily("Segoe UI Emoji"),FontSize=24,Height=40,Padding=new Thickness(0),Margin=new Thickness(1),Background=Brushes.Transparent,Foreground=SmsInk,HorizontalContentAlignment=HorizontalAlignment.Center,ToolTip=emoji};
+ item.Click+=(_,_)=>{if(!MessageDraft.IsReadOnly){int pos=MessageDraft.SelectionStart;MessageDraft.SelectedText=emoji;MessageDraft.Select(pos+emoji.Length,0);recentEmoji.Remove(emoji);recentEmoji.Insert(0,emoji);if(recentEmoji.Count>32)recentEmoji.RemoveAt(32);}};panel.Children.Add(item);}
+ }
+ for(int i=0;i<categories.Length;i++){int index=i;var tab=new Button{Content=categories[i].Icon,ToolTip=categories[i].Name,FontFamily=new System.Windows.Media.FontFamily("Segoe UI Emoji"),FontSize=19,Height=36,Padding=new Thickness(0),Margin=new Thickness(1),Background=Brushes.Transparent,Foreground=SmsInk,HorizontalContentAlignment=HorizontalAlignment.Center};tab.Click+=(_,_)=>ShowCategory(index);tabs.Children.Add(tab);}
+ popup.Child=new Border{Background=new SolidColorBrush(darkMode?Color.FromRgb(36,36,36):Colors.White),BorderBrush=SmsMuted,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),Child=root};ShowCategory(1);popup.IsOpen=true;
  };
  }
  private record SmsEntry(string Number,string Body,bool Outgoing,DateTimeOffset Time,string Status,string Employee,long InternalId=0);
