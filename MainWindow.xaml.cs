@@ -1,3 +1,4 @@
+using Microsoft.Toolkit.Uwp.Notifications;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -542,6 +543,7 @@ public partial class MainWindow : Window {
  private string notificationPage="Calls";
  private readonly System.Windows.Threading.DispatcherTimer trayPoll=new(){Interval=TimeSpan.FromSeconds(5)};
  private void InitVoiceTray(){
+ InitNativeNotifications();
  var companyIcon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath??System.Reflection.Assembly.GetExecutingAssembly().Location)??System.Drawing.SystemIcons.Application;
  voiceTray=new System.Windows.Forms.NotifyIcon{Icon=companyIcon,Text="JPGStudios Voice",Visible=false};
  var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Always ask when closing",null,(_,_)=>Dispatcher.Invoke(()=>{preferences.Remove("closeChoice");SavePreferences();}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();preferences.Remove("closeChoice");SavePreferences();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession){if(declineIncoming!=null||callAgent!=null)Show("Calls");else Show(notificationPage);}});
@@ -549,7 +551,32 @@ public partial class MainWindow : Window {
  System.Windows.Application.Current.SessionEnding+=(_,_)=>{voiceExit=true;};
  }
  private void RestoreVoiceWindow(){Show();WindowState=WindowState.Normal;Activate();if(voiceTray!=null)voiceTray.Visible=false;}
- private void TrayNotice(string title,string body,string destination="Calls"){if(voiceTray!=null&&!doNotDisturb){notificationPage=destination;voiceTray.Visible=true;voiceTray.ShowBalloonTip(10000,title,body,System.Windows.Forms.ToolTipIcon.None);}}
+ private Uri? notificationLogo;
+ private void InitNativeNotifications(){
+ try{
+ var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JPGStudios","Voice");
+ System.IO.Directory.CreateDirectory(folder);
+ var path=System.IO.Path.Combine(folder,"notification-logo.png");
+ var resource=System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/JPGStudios%20Productions%20LLC..png"));
+ if(resource!=null){using var source=resource.Stream;using var target=System.IO.File.Create(path);source.CopyTo(target);notificationLogo=new Uri(path);}
+ ToastNotificationManagerCompat.OnActivated+=args=>Dispatcher.BeginInvoke(new Action(()=>{
+ if(!HasSession)return;
+ var values=ToastArguments.Parse(args.Argument);
+ var destination=values.Contains("page")?values["page"]:"Calls";
+ RestoreVoiceWindow();Show(destination=="Messages"?"Messages":"Calls");
+ }));
+ }catch(Exception ex){System.Diagnostics.Debug.WriteLine("Notification setup: "+ex.Message);}
+ }
+ private void TrayNotice(string title,string body,string destination="Calls"){
+ if(doNotDisturb||!HasSession)return;
+ notificationPage=destination;
+ try{
+ var toast=new ToastContentBuilder().AddArgument("page",destination).AddText(title).AddText(body);
+ if(notificationLogo!=null)toast.AddAppLogoOverride(notificationLogo,ToastGenericAppLogoCrop.Default);
+ toast.AddButton(new ToastButton().SetContent(destination=="Messages"?"Open messages":"Open calls").AddArgument("page",destination));
+ toast.Show();
+ }catch(Exception ex){System.Diagnostics.Debug.WriteLine("Toast fallback: "+ex.Message);if(voiceTray!=null){voiceTray.Visible=true;voiceTray.ShowBalloonTip(10000,title,body,System.Windows.Forms.ToolTipIcon.None);}}
+ }
  private void NotifyMissedCall(string number){if(doNotDisturb)return;TrayNotice("Missed call",ContactName(number)+" ("+number+") called. Open Calls to return the call.");}
  private void MinimizeVoiceToTray(){if(voiceTray==null)return;voiceTray.Visible=true;Hide();TrayNotice("JPGStudios Voice","Running in the background.");_=RefreshSms();}
  private void RequestVoiceExit(){voiceExit=true;Dispatcher.BeginInvoke(new Action(Close));}
