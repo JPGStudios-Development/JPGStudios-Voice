@@ -674,7 +674,7 @@ public partial class MainWindow : Window {
  if(smsTimer==null){smsTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};smsTimer.Tick+=async (_,_)=>{if(HasSession&&page=="Messages")await RefreshSms();};smsTimer.Start();}
  _=RefreshSms();
  }
- private record SmsEntry(string Number,string Body,bool Outgoing,DateTimeOffset Time,string Status);
+ private record SmsEntry(string Number,string Body,bool Outgoing,DateTimeOffset Time,string Status,string Employee);
  private System.Collections.Generic.List<SmsEntry> smsEntries=new();
  private string smsSelected="",smsSnapshot="";
  private ScrollViewer? smsScroll;
@@ -693,13 +693,23 @@ public partial class MainWindow : Window {
  var b=ButtonFor("",()=>{smsSelected=number;RecipientBox.Text=number;RecipientBox.Visibility=Visibility.Collapsed;MessageHeading.Text=SmsNumber(number);MessageHint.Text="";RenderSmsList();RenderSmsThread(true);});b.Content=row;b.Background=new SolidColorBrush(number==smsSelected?(darkMode?Color.FromRgb(48,58,72):Color.FromRgb(218,224,232)):Colors.Transparent);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(12);b.Margin=new Thickness(0,2,0,2);ActivityList.Children.Add(b);}
  if(ActivityList.Children.Count==0)ActivityList.Children.Add(new TextBlock{Text="No conversations",Foreground=SmsMuted,Margin=new Thickness(12)});
  }
+ private TextBlock SmsBody(string body){
+ var t=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=15,Foreground=SmsInk};
+ var menu=new ContextMenu();var copy=new MenuItem{Header="Copy message"};copy.Click+=(_,_)=>{try{Clipboard.SetText(body);}catch{}};menu.Items.Add(copy);t.ContextMenu=menu;
+ int offset=0;foreach(System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(body,@"https?://[^\s<>]+",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
+ if(match.Index>offset)t.Inlines.Add(new System.Windows.Documents.Run(body.Substring(offset,match.Index-offset)));
+ if(Uri.TryCreate(match.Value,UriKind.Absolute,out var uri)&&(uri.Scheme=="https"||uri.Scheme=="http")){
+ var link=new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(match.Value));link.Click+=(_,_)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}catch{}};t.Inlines.Add(link);
+ }else t.Inlines.Add(new System.Windows.Documents.Run(match.Value));offset=match.Index+match.Length;}
+ if(offset<body.Length)t.Inlines.Add(new System.Windows.Documents.Run(body.Substring(offset)));return t;
+ }
  private void RenderSmsThread(bool bottom){
  if(smsThread==null||smsScroll==null)return;bool follow=bottom||smsScroll.ScrollableHeight-smsScroll.VerticalOffset<60;smsThread.Children.Clear();DateTime? day=null;
  foreach(var m in smsEntries.Where(m=>m.Number==smsSelected).OrderBy(m=>m.Time)){
  var local=m.Time.ToLocalTime();if(day!=local.Date){day=local.Date;smsThread.Children.Add(new TextBlock{Text=day==DateTime.Today?"Today":local.ToString("MMMM d, yyyy"),Foreground=SmsMuted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,18,0,12),FontSize=12});}
  var stack=new StackPanel{HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(22,3,22,5),MaxWidth=Math.Max(160,Math.Min(520,MessageWorkspace.ActualWidth*.7))};
- stack.Children.Add(new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(15,10,15,10),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=new TextBlock{Text=m.Body,TextWrapping=TextWrapping.Wrap,FontSize=15,Foreground=SmsInk}});
- stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);}
+ stack.Children.Add(new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(15,10,15,10),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=SmsBody(m.Body)});
+ stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&!string.IsNullOrWhiteSpace(m.Employee)?" · "+m.Employee:"")+(m.Outgoing&&m.Status=="delivered"?" · Delivered":"")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);}
  if(follow)Dispatcher.BeginInvoke(new Action(()=>smsScroll?.ScrollToEnd()));
  }
  private async System.Threading.Tasks.Task RefreshSms(){
@@ -707,7 +717,7 @@ public partial class MainWindow : Window {
  try{using var result=await MessagingRequest("/api/messages");if(page!="Messages")return;var raw=result.RootElement.GetRawText();if(raw==smsSnapshot)return;
  var entries=new System.Collections.Generic.List<SmsEntry>();foreach(var item in result.RootElement.GetProperty("messages").EnumerateArray()){
  string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind==System.Text.Json.JsonValueKind.String?v.GetString()??"":"";
- bool outgoing=Get("direction")=="outbound";DateTimeOffset.TryParse(Get("created_at"),out var time);entries.Add(new SmsEntry(outgoing?Get("recipient"):Get("sender"),Get("body"),outgoing,time,Get("status")));}
+ bool outgoing=Get("direction")=="outbound";DateTimeOffset.TryParse(Get("created_at"),out var time);entries.Add(new SmsEntry(outgoing?Get("recipient"):Get("sender"),Get("body"),outgoing,time,Get("status"),Get("employee_email")));}
  smsEntries=entries;smsSnapshot=raw;RenderSmsList();RenderSmsThread(false);if(smsSelected==""&&RecipientBox.Visibility!=Visibility.Visible)MessageHint.Text="Select a conversation or start a new message.";
  }catch(Exception ex){if(page=="Messages"&&HasSession)MessageHint.Text=ex.Message;}finally{smsBusy=false;}
  }
