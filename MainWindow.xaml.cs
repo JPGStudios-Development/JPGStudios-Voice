@@ -542,13 +542,14 @@ public partial class MainWindow : Window {
  private string notificationPage="Calls";
  private readonly System.Windows.Threading.DispatcherTimer trayPoll=new(){Interval=TimeSpan.FromSeconds(5)};
  private void InitVoiceTray(){
- voiceTray=new System.Windows.Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="JPGStudios Voice",Visible=false};
+ var companyIcon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath??System.Reflection.Assembly.GetExecutingAssembly().Location)??System.Drawing.SystemIcons.Application;
+ voiceTray=new System.Windows.Forms.NotifyIcon{Icon=companyIcon,Text="JPGStudios Voice",Visible=false};
  var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Always ask when closing",null,(_,_)=>Dispatcher.Invoke(()=>{preferences.Remove("closeChoice");SavePreferences();}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();preferences.Remove("closeChoice");SavePreferences();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession){if(declineIncoming!=null||callAgent!=null)Show("Calls");else Show(notificationPage);}});
  trayPoll.Tick+=async (_,_)=>{if(HasSession&&(!IsVisible||WindowState==WindowState.Minimized||page!="Messages"))await RefreshSms();};trayPoll.Start();
  System.Windows.Application.Current.SessionEnding+=(_,_)=>{voiceExit=true;};
  }
  private void RestoreVoiceWindow(){Show();WindowState=WindowState.Normal;Activate();if(voiceTray!=null)voiceTray.Visible=false;}
- private void TrayNotice(string title,string body,string destination="Calls"){if(voiceTray!=null&&!doNotDisturb){notificationPage=destination;voiceTray.Visible=true;voiceTray.ShowBalloonTip(10000,title,body,System.Windows.Forms.ToolTipIcon.Info);}}
+ private void TrayNotice(string title,string body,string destination="Calls"){if(voiceTray!=null&&!doNotDisturb){notificationPage=destination;voiceTray.Visible=true;voiceTray.ShowBalloonTip(10000,title,body,System.Windows.Forms.ToolTipIcon.None);}}
  private void NotifyMissedCall(string number){if(doNotDisturb)return;TrayNotice("Missed call",ContactName(number)+" ("+number+") called. Open Calls to return the call.");}
  private void MinimizeVoiceToTray(){if(voiceTray==null)return;voiceTray.Visible=true;Hide();TrayNotice("JPGStudios Voice","Running in the background.");_=RefreshSms();}
  private void RequestVoiceExit(){voiceExit=true;Dispatcher.BeginInvoke(new Action(Close));}
