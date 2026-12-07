@@ -283,7 +283,7 @@ public partial class MainWindow : Window {
  var accent=new SolidColorBrush(Color.FromRgb(37,99,235));var muted=new SolidColorBrush(Color.FromRgb(95,99,104));
  var heading=new Grid{Margin=new Thickness(0,0,0,16)};heading.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(60)});heading.ColumnDefinitions.Add(new ColumnDefinition());
  heading.Children.Add(new Border{Width=46,Height=46,CornerRadius=new CornerRadius(23),Background=new SolidColorBrush(Color.FromRgb(219,234,254)),HorizontalAlignment=HorizontalAlignment.Left,Child=new TextBlock{Text="♫",FontSize=24,Foreground=accent,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
- var intro=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(intro,1);heading.Children.Add(intro);intro.Children.Add(new TextBlock{Text="Incoming call sound",FontSize=16,FontWeight=FontWeights.SemiBold});intro.Children.Add(new TextBlock{Text="Personalize how your phone rings.",Foreground=muted,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});panel.Children.Add(heading);
+ var intro=new StackPanel{VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(intro,1);heading.Children.Add(intro);intro.Children.Add(new TextBlock{Text="Incoming call sound",FontSize=16,FontWeight=FontWeights.SemiBold});intro.Children.Add(new TextBlock{Text="Personalize how your phone rings.",Foreground=muted,FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)});panel.Children.Add(new Border{Height=1,Background=track,Margin=new Thickness(12,0,12,22)});panel.Children.Add(heading);
  var picker=new ComboBox{Style=(Style)FindResource("AudioCombo"),MinHeight=44,Margin=new Thickness(0,6,0,12)};
  var folder=System.IO.Path.Combine(AppContext.BaseDirectory,"SFX");if(System.IO.Directory.Exists(folder))foreach(var file in System.IO.Directory.GetFiles(folder,"*.mp3").OrderBy(x=>x)){var name=System.IO.Path.GetFileName(file);if(!name.Equals("Dial Effect.mp3",StringComparison.OrdinalIgnoreCase))picker.Items.Add(name);}
  picker.SelectedItem=preferences.GetValueOrDefault("ringtone","Office 1.mp3");if(picker.SelectedIndex<0&&picker.Items.Count>0)picker.SelectedIndex=0;
@@ -358,7 +358,7 @@ public partial class MainWindow : Window {
  var track=new SolidColorBrush(darkMode?Color.FromRgb(48,48,48):Color.FromRgb(229,231,235));
  var overlay=new Grid{Background=new LinearGradientBrush(darkMode?Color.FromRgb(15,19,29):Color.FromRgb(235,242,253),darkMode?Color.FromRgb(12,13,17):Colors.White,90),Focusable=true};
  Grid.SetRowSpan(overlay,Math.Max(1,root.RowDefinitions.Count));Grid.SetColumnSpan(overlay,Math.Max(1,root.ColumnDefinitions.Count));Panel.SetZIndex(overlay,10000);root.Children.Add(overlay);
- var panel=new StackPanel{Width=420,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};overlay.Children.Add(panel);panel.UseLayoutRounding=true;
+ var panel=new StackPanel{Width=440,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};var shell=new Border{Width=510,Padding=new Thickness(30),CornerRadius=new CornerRadius(24),Background=new SolidColorBrush(darkMode?Color.FromRgb(23,29,42):Colors.White),BorderBrush=track,BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,Child=panel};overlay.Children.Add(shell);panel.UseLayoutRounding=true;
  var emblem=new Grid{Width=132,Height=132,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,24)};
  var ring=new Grid{Width=112,Height=112,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,RenderTransformOrigin=new Point(.5,.5)};
  ring.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=track,StrokeThickness=3,Margin=new Thickness(5)});
@@ -370,14 +370,14 @@ public partial class MainWindow : Window {
  RenderOptions.SetBitmapScalingMode(glyph,BitmapScalingMode.HighQuality);
  emblem.Children.Add(new Border{Width=94,Height=94,CornerRadius=new CornerRadius(47),Background=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Child=glyph});panel.Children.Add(emblem);
  panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=36,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center});
- panel.Children.Add(new TextBlock{Text="CONNECTED TO YOUR WORKPLACE",FontSize=11,Foreground=muted,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,8,0,42)});
+ panel.Children.Add(new TextBlock{Text="YOUR WORKPLACE. CONNECTED.",FontSize=12,Foreground=muted,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,8,0,28)});
  heading=new TextBlock{Text=title,FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(heading);
  status=new TextBlock{Text=message,Foreground=muted,FontSize=14,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(12,12,12,26)};panel.Children.Add(status);
  progress=new ProgressBar{Height=6,Maximum=100,IsIndeterminate=true,Foreground=accent,Background=track,BorderThickness=new Thickness(0),Margin=new Thickness(36,0,36,0)};
  progress.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ProgressBar'><Border Background='{TemplateBinding Background}' CornerRadius='3' ClipToBounds='True'><Grid x:Name='PART_Track'><Border x:Name='PART_Indicator' Background='{TemplateBinding Foreground}' CornerRadius='3' HorizontalAlignment='Left'/></Grid></Border></ControlTemplate>");
  var progressControl=progress;progressControl.IsIndeterminate=false;progressControl.Value=0;progressControl.Height=6;panel.Children.Add(progressControl);
- var percentage=new TextBlock{Text="0%",Foreground=muted,FontSize=12,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,10,0,0)};panel.Children.Add(percentage);
- progressControl.ValueChanged+=(_,e)=>percentage.Text=Math.Floor(e.NewValue).ToString("0")+"%";progressControl.IsVisibleChanged+=(_,_)=>percentage.Visibility=progressControl.Visibility;
+ var percentage=new TextBlock{Text="Preparing…",Foreground=muted,FontSize=12,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,10,0,0)};panel.Children.Add(percentage);
+ progressControl.ValueChanged+=(_,e)=>percentage.Text=e.NewValue>=100?"Ready":"Initializing services…";progressControl.IsVisibleChanged+=(_,_)=>percentage.Visibility=progressControl.Visibility;
  var elapsed=System.Diagnostics.Stopwatch.StartNew();
  var duration=title=="Starting up"?10000.0:5000.0;
  var ticker=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(40)};
@@ -385,7 +385,7 @@ public partial class MainWindow : Window {
  ticker.Start();overlay.Unloaded+=(_,_)=>ticker.Stop();
   action=new Button{Content="Cancel",Visibility=Visibility.Collapsed,Margin=new Thickness(100,30,100,0),Template=PhoneButtonTemplate(),Padding=new Thickness(12),Background=track,Foreground=ink,HorizontalContentAlignment=HorizontalAlignment.Center};panel.Children.Add(action);
  var footer=new TextBlock{Text="JPGStudios Productions LLC  •  v"+VoiceInstalledVersion.ToString(3)+" Alpha",Foreground=muted,FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,24)};overlay.Children.Add(footer);
- if(motionEnabled&&SystemParameters.ClientAreaAnimation){panel.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(320)));}overlay.Focus();return overlay;
+ if(motionEnabled&&SystemParameters.ClientAreaAnimation){shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(420)));var slide=new TranslateTransform(0,14);shell.RenderTransform=slide;slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(14,0,TimeSpan.FromMilliseconds(450)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});}overlay.Focus();return overlay;
  }
  private void RemoveServiceOverlay(Grid overlay){if(overlay.Parent is Grid root)root.Children.Remove(overlay);}
  private ProgressBar? startupProgress;
