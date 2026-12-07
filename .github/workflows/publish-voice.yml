@@ -1,0 +1,66 @@
+name: Publish JPGStudios Voice
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (example: 0.1.1)'
+        required: true
+        type: string
+      notes:
+        description: 'Release notes'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: voice-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+      RELEASE_REPO: JPGStudios-Development/JPGStudios-Voice-Releases
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.VOICE_RELEASE_TOKEN }}
+        run: |
+          if ($env:VERSION -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Use a three-part numeric version.' }
+          if (!$env:GH_TOKEN) { throw 'Configure VOICE_RELEASE_TOKEN first.' }
+          $repo = gh repo view $env:RELEASE_REPO --json visibility | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $repo.visibility -ne 'PUBLIC') { throw 'Public release repository unavailable.' }
+          gh release view "v$env:VERSION" --repo $env:RELEASE_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'Version already published. Choose a new version.' }
+          exit 0
+      - name: Publish Windows application
+        shell: pwsh
+        run: |
+          dotnet publish JPGStudios.Voice.csproj -c Release -r win-x64 --self-contained true -o publish "-p:Version=$env:VERSION-alpha" "-p:AssemblyVersion=$env:VERSION.0" "-p:FileVersion=$env:VERSION.0"
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$env:VERSION" installer\Voice.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+          $file = "Output\JPGStudios-Voice-v$env:VERSION-Alpha-Setup.exe"
+          if (!(Test-Path $file)) { throw 'Installer missing.' }
+          (Get-FileHash $file -Algorithm SHA256).Hash | Set-Content "$file.sha256"
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.VOICE_RELEASE_TOKEN }}
+        run: |
+          $file = "Output\JPGStudios-Voice-v$env:VERSION-Alpha-Setup.exe"
+          $env:NOTES | Set-Content -Encoding utf8 release-notes.txt
+          gh release create "v$env:VERSION" $file "$file.sha256" --repo $env:RELEASE_REPO --title "JPGStudios Voice v$env:VERSION Alpha" --notes-file release-notes.txt --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed.' }
