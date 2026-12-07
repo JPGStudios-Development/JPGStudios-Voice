@@ -280,7 +280,8 @@ public partial class MainWindow : Window {
  var rotation=new RotateTransform();ring.RenderTransform=rotation;emblem.Children.Add(ring);
  if(motionEnabled&&SystemParameters.ClientAreaAnimation)rotation.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(1200)){RepeatBehavior=RepeatBehavior.Forever});
  overlay.Unloaded+=(_,_)=>rotation.BeginAnimation(RotateTransform.AngleProperty,null);
- var glyph=new System.Windows.Controls.Image{Source=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/JPGStudios%20Productions%20LLC..png")),Width=70,Height=70,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+ var glyph=new System.Windows.Controls.Image{Source=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/JPGStudios%20Productions%20LLC..png")),Width=82,Height=82,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,SnapsToDevicePixels=true,UseLayoutRounding=true};
+ RenderOptions.SetBitmapScalingMode(glyph,BitmapScalingMode.HighQuality);
  emblem.Children.Add(glyph);panel.Children.Add(emblem);
  panel.Children.Add(new TextBlock{Text="JPGStudios Voice",FontSize=32,FontWeight=FontWeights.SemiBold,Foreground=ink,TextAlignment=TextAlignment.Center});
  panel.Children.Add(new TextBlock{Text="YOUR COMPANY PHONE",FontSize=11,Foreground=muted,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,6,0,30)});
