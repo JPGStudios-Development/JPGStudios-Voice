@@ -423,7 +423,7 @@ public partial class MainWindow : Window {
  string number=request.Header.From.FromURI.User??"Unknown caller";
  string name=request.Header.From.FromName;
  if(string.IsNullOrWhiteSpace(name))name=number;
- if(!IsVisible){TrayNotice("Incoming call","Open JPGStudios Voice to answer.");RestoreVoiceWindow();Show("Calls");}
+ TrayNotice("Incoming call",name+" • "+number+" — click to answer or decline.","Calls");
  if(DialWorkspace.Parent is not Grid parent){uas.Reject(SIPSorcery.SIP.SIPResponseStatusCodesEnum.BusyHere,null,null);return;}
  DialWorkspace.Visibility=Visibility.Collapsed;MessageSide.Visibility=Visibility.Collapsed;
  var panel=new Grid{Background=darkMode?new SolidColorBrush(Color.FromRgb(23,23,23)):Brushes.White};activeCallPanel=panel;parent.Children.Add(panel);
@@ -539,15 +539,16 @@ public partial class MainWindow : Window {
  private async System.Threading.Tasks.Task CheckVoiceUpdate(){if(voiceUpdateBusy||!HasSession)return;voiceUpdateBusy=true;void Status(string value){voiceUpdateStatus=value;if(voiceUpdateLabel!=null)voiceUpdateLabel.Text=value;}Status("Checking for updates…");try{using var handler=new System.Net.Http.HttpClientHandler{AllowAutoRedirect=false};using var client=new System.Net.Http.HttpClient(handler){Timeout=TimeSpan.FromSeconds(10)};using var response=await client.GetAsync("https://www.jpgstudiosproductionsllc.com/voice-updates.json");if(!response.IsSuccessStatusCode){Status("Release service not available ("+(int)response.StatusCode+").");return;}using var json=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());var root=json.RootElement;if(!Version.TryParse(root.GetProperty("version").GetString(),out var latest)){Status("Invalid release information.");return;}var installed=VoiceInstalledVersion;var normalized=new Version(installed.Major,installed.Minor,Math.Max(0,installed.Build));Status(latest>normalized?"Version "+latest+" is available. Contact IT for installation.":"You're up to date. Last checked "+DateTime.Now.ToString("g"));}catch{Status("Unable to check for updates. Please try again later.");}finally{voiceUpdateBusy=false;}}
  private System.Windows.Forms.NotifyIcon? voiceTray;
  private bool voiceExit, trayBaseline;
+ private string notificationPage="Calls";
  private readonly System.Windows.Threading.DispatcherTimer trayPoll=new(){Interval=TimeSpan.FromSeconds(5)};
  private void InitVoiceTray(){
  voiceTray=new System.Windows.Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="JPGStudios Voice",Visible=false};
- var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Always ask when closing",null,(_,_)=>Dispatcher.Invoke(()=>{preferences.Remove("closeChoice");SavePreferences();}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();preferences.Remove("closeChoice");SavePreferences();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession&&callAgent==null&&declineIncoming==null)Show("Messages");});
- trayPoll.Tick+=async (_,_)=>{if(!IsVisible&&HasSession)await RefreshSms();};trayPoll.Start();
+ var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open JPGStudios Voice",null,(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow()));menu.Items.Add("Messages",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession)Show("Messages");}));menu.Items.Add("Always ask when closing",null,(_,_)=>Dispatcher.Invoke(()=>{preferences.Remove("closeChoice");SavePreferences();}));menu.Items.Add("Exit application",null,(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();preferences.Remove("closeChoice");SavePreferences();Close();}));voiceTray.ContextMenuStrip=menu;voiceTray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>RestoreVoiceWindow());voiceTray.BalloonTipClicked+=(_,_)=>Dispatcher.Invoke(()=>{RestoreVoiceWindow();if(HasSession){if(declineIncoming!=null||callAgent!=null)Show("Calls");else Show(notificationPage);}});
+ trayPoll.Tick+=async (_,_)=>{if(HasSession&&(!IsVisible||WindowState==WindowState.Minimized||page!="Messages"))await RefreshSms();};trayPoll.Start();
  System.Windows.Application.Current.SessionEnding+=(_,_)=>{voiceExit=true;};
  }
  private void RestoreVoiceWindow(){Show();WindowState=WindowState.Normal;Activate();if(voiceTray!=null)voiceTray.Visible=false;}
- private void TrayNotice(string title,string body){if(voiceTray!=null&&!doNotDisturb){voiceTray.Visible=true;voiceTray.ShowBalloonTip(5000,title,body,System.Windows.Forms.ToolTipIcon.Info);}}
+ private void TrayNotice(string title,string body,string destination="Calls"){if(voiceTray!=null&&!doNotDisturb){notificationPage=destination;voiceTray.Visible=true;voiceTray.ShowBalloonTip(10000,title,body,System.Windows.Forms.ToolTipIcon.Info);}}
  private void NotifyMissedCall(string number){if(doNotDisturb)return;TrayNotice("Missed call",ContactName(number)+" ("+number+") called. Open Calls to return the call.");}
  private void MinimizeVoiceToTray(){if(voiceTray==null)return;voiceTray.Visible=true;Hide();TrayNotice("JPGStudios Voice","Running in the background.");_=RefreshSms();}
  private void RequestVoiceExit(){voiceExit=true;Dispatcher.BeginInvoke(new Action(Close));}
@@ -817,7 +818,7 @@ public partial class MainWindow : Window {
  var entries=new System.Collections.Generic.List<SmsEntry>();foreach(var item in result.RootElement.GetProperty("messages").EnumerateArray()){
  string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind==System.Text.Json.JsonValueKind.String?v.GetString()??"":"";
  bool outgoing=Get("direction")=="outbound";DateTimeOffset.TryParse(Get("created_at"),out var time);entries.Add(new SmsEntry(outgoing?Get("recipient"):Get("sender"),Get("body"),outgoing,time,Get("status"),Get("employee_email")));}
- if(!IsVisible&&trayBaseline&&entries.Any(m=>!m.Outgoing&&!smsEntries.Any(old=>old.Number==m.Number&&old.Time==m.Time&&old.Body==m.Body)))TrayNotice("JPGStudios Voice","New company text message received.");trayBaseline=true;
+ if(trayBaseline){var incoming=entries.Where(m=>!m.Outgoing&&!smsEntries.Any(old=>old.Number==m.Number&&old.Time==m.Time&&old.Body==m.Body)).ToList();if(incoming.Count>0){var latest=incoming.Last();var preview=latest.Body??"";if(preview.Length>140)preview=preview.Substring(0,140)+"…";TrayNotice("New text • "+latest.Number,preview,"Messages");}}trayBaseline=true;
  var listChanged=!smsEntries.GroupBy(m=>m.Number).Select(g=>g.OrderByDescending(m=>m.Time).First()).OrderBy(m=>m.Number).SequenceEqual(entries.GroupBy(m=>m.Number).Select(g=>g.OrderByDescending(m=>m.Time).First()).OrderBy(m=>m.Number));smsEntries=entries;smsSnapshot=raw;if(!IsVisible||page!="Messages")return;if(listChanged||ActivityList.Children.Count==0)RenderSmsList();RenderSmsThread(false);if(smsSelected==""&&RecipientBox.Visibility!=Visibility.Visible)MessageHint.Text="Select a conversation or start a new message.";
  }catch(Exception ex){smsConnectionState="Unavailable";if(page=="Messages"&&HasSession)MessageHint.Text=ex.Message;}finally{smsBusy=false;}
  }
