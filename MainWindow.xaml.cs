@@ -703,22 +703,27 @@ public partial class MainWindow : Window {
  }else t.Inlines.Add(new System.Windows.Documents.Run(match.Value));offset=match.Index+match.Length;}
  if(offset<body.Length)t.Inlines.Add(new System.Windows.Documents.Run(body.Substring(offset)));return t;
  }
+ private string smsRenderedNumber="";
+ private SmsEntry[] smsRendered=Array.Empty<SmsEntry>();
+ private bool smsRenderedDark;
+ private void AnimateSms(FrameworkElement element,double distance){if(!motionEnabled||!SystemParameters.ClientAreaAnimation)return;var shift=new TranslateTransform(0,distance);element.RenderTransform=shift;var ease=new CubicEase{EasingMode=EasingMode.EaseOut};element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(180)){EasingFunction=ease});shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(distance,0,TimeSpan.FromMilliseconds(220)){EasingFunction=ease});}
  private void RenderSmsThread(bool bottom){
- if(smsThread==null||smsScroll==null)return;bool follow=bottom||smsScroll.ScrollableHeight-smsScroll.VerticalOffset<60;smsThread.Children.Clear();DateTime? day=null;
- foreach(var m in smsEntries.Where(m=>m.Number==smsSelected).OrderBy(m=>m.Time)){
+ if(smsThread==null||smsScroll==null)return;var current=smsEntries.Where(m=>m.Number==smsSelected).OrderBy(m=>m.Time).ToArray();bool switched=smsRenderedNumber!=smsSelected;bool same=!switched&&smsRenderedDark==darkMode;bool follow=bottom||smsScroll.ScrollableHeight-smsScroll.VerticalOffset<60;double offset=smsScroll.VerticalOffset;bool append=same&&smsRendered.Length>0&&smsThread.Children.Count>0&&current.Length>=smsRendered.Length&&current.Take(smsRendered.Length).SequenceEqual(smsRendered);if(append&&current.Length==smsRendered.Length){if(bottom)smsScroll.ScrollToEnd();return;}int start=append?smsRendered.Length:0;if(!append)smsThread.Children.Clear();DateTime? day=start>0?current[start-1].Time.ToLocalTime().Date:null;
+ foreach(var m in current.Skip(start)){
  var local=m.Time.ToLocalTime();if(day!=local.Date){day=local.Date;smsThread.Children.Add(new TextBlock{Text=day==DateTime.Today?"Today":local.ToString("MMMM d, yyyy"),Foreground=SmsMuted,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,18,0,12),FontSize=12});}
  var stack=new StackPanel{HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(22,3,22,5),MaxWidth=Math.Max(160,Math.Min(520,MessageWorkspace.ActualWidth*.7))};
  stack.Children.Add(new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(15,10,15,10),Background=new SolidColorBrush(m.Outgoing?(darkMode?Color.FromRgb(43,74,119):Color.FromRgb(209,225,252)):darkMode?Color.FromRgb(52,55,60):Color.FromRgb(237,242,248)),Child=SmsBody(m.Body)});
- stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&!string.IsNullOrWhiteSpace(m.Employee)?" · "+m.Employee:"")+(m.Outgoing&&m.Status=="delivered"?" · Delivered":"")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);}
- if(follow)Dispatcher.BeginInvoke(new Action(()=>smsScroll?.ScrollToEnd()));
+ stack.Children.Add(new TextBlock{Text=local.ToString("h:mm tt")+(m.Outgoing&&!string.IsNullOrWhiteSpace(m.Employee)?" · "+m.Employee:"")+(m.Outgoing&&m.Status=="delivered"?" · Delivered":"")+(m.Outgoing&&(m.Status.Contains("fail",StringComparison.OrdinalIgnoreCase)||m.Status.Contains("undeliver",StringComparison.OrdinalIgnoreCase))?" · Not delivered":""),Foreground=SmsMuted,FontSize=11,HorizontalAlignment=m.Outgoing?HorizontalAlignment.Right:HorizontalAlignment.Left,Margin=new Thickness(5,4,5,0)});smsThread.Children.Add(stack);if(append)AnimateSms(stack,8);}
+ smsRendered=current;smsRenderedNumber=smsSelected;smsRenderedDark=darkMode;if(switched)AnimateSms(smsThread,5);
+ var selected=smsSelected;Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>{if(page!="Messages"||smsSelected!=selected||smsScroll==null)return;if(follow)smsScroll.ScrollToEnd();else if(!append)smsScroll.ScrollToVerticalOffset(offset);}));
  }
  private async System.Threading.Tasks.Task RefreshSms(){
  if(smsBusy||!HasSession||page!="Messages")return;smsBusy=true;
- try{using var result=await MessagingRequest("/api/messages");if(page!="Messages")return;var raw=result.RootElement.GetRawText();if(raw==smsSnapshot)return;
+ try{using var result=await MessagingRequest("/api/messages");if(page!="Messages"||!HasSession)return;var raw=result.RootElement.GetRawText();if(raw==smsSnapshot)return;
  var entries=new System.Collections.Generic.List<SmsEntry>();foreach(var item in result.RootElement.GetProperty("messages").EnumerateArray()){
  string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind==System.Text.Json.JsonValueKind.String?v.GetString()??"":"";
  bool outgoing=Get("direction")=="outbound";DateTimeOffset.TryParse(Get("created_at"),out var time);entries.Add(new SmsEntry(outgoing?Get("recipient"):Get("sender"),Get("body"),outgoing,time,Get("status"),Get("employee_email")));}
- smsEntries=entries;smsSnapshot=raw;RenderSmsList();RenderSmsThread(false);if(smsSelected==""&&RecipientBox.Visibility!=Visibility.Visible)MessageHint.Text="Select a conversation or start a new message.";
+ var listChanged=!smsEntries.GroupBy(m=>m.Number).Select(g=>g.OrderByDescending(m=>m.Time).First()).OrderBy(m=>m.Number).SequenceEqual(entries.GroupBy(m=>m.Number).Select(g=>g.OrderByDescending(m=>m.Time).First()).OrderBy(m=>m.Number));smsEntries=entries;smsSnapshot=raw;if(listChanged||ActivityList.Children.Count==0)RenderSmsList();RenderSmsThread(false);if(smsSelected==""&&RecipientBox.Visibility!=Visibility.Visible)MessageHint.Text="Select a conversation or start a new message.";
  }catch(Exception ex){if(page=="Messages"&&HasSession)MessageHint.Text=ex.Message;}finally{smsBusy=false;}
  }
  private async System.Threading.Tasks.Task SendSms(){
