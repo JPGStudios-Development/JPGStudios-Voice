@@ -527,7 +527,7 @@ public partial class MainWindow : Window {
  options.Children.Add(new TextBlock{Text="Default opening tab",FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,16,0,6)});var startupTab=new ComboBox{Style=(Style)FindResource("AudioCombo"),ItemsSource=new[]{"Calls","Messages","Contacts","Settings","About"},SelectedItem=DefaultVoicePage(),Height=40};startupTab.SelectionChanged+=(_,_)=>{if(startupTab.SelectedItem is string value){preferences["startupPage"]=value;SavePreferences();}};options.Children.Add(startupTab);
  Section("Appearance","Personalize your workspace. Changes save automatically.",options);
  }
- if(selectedSettings=="Software Update")Section("Software Update","Manage application updates from the company release service.",BuildVoiceUpdateSettings());
+ if(selectedSettings=="Software Update")Section("Software Update","Manage application updates from GitHub Releases.",BuildVoiceUpdateSettings());
  if(selectedSettings=="Connection"){var connections=new StackPanel();connectionSummary=connections;UpdateConnectionSummary();Section("Connection","Account, phone registration and service availability.",connections);}
  }
  private readonly System.Windows.Threading.DispatcherTimer voiceUpdateTimer=new(){Interval=TimeSpan.FromMinutes(30)};
@@ -536,26 +536,33 @@ public partial class MainWindow : Window {
  private bool voiceUpdateBusy;
  private static Version VoiceInstalledVersion=>System.Reflection.Assembly.GetExecutingAssembly().GetName().Version??new Version(0,1,0);
  private void StartVoiceUpdateChecks(){voiceUpdateTimer.Tick+=async (_,_)=>{if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate();};voiceUpdateTimer.Start();Loaded+=async (_,_)=>{await System.Threading.Tasks.Task.Delay(15000);if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate();};}
- private StackPanel BuildVoiceUpdateSettings(){var panel=new StackPanel();panel.Children.Add(new TextBlock{Text="Installed version: "+VoiceInstalledVersion.ToString(3)+" Alpha",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,8)});voiceUpdateLabel=new TextBlock{Text=voiceUpdateStatus,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,12)};panel.Children.Add(voiceUpdateLabel);panel.Children.Add(ButtonFor("Check for updates",async ()=>await CheckVoiceUpdate()));voiceInstallButton=ButtonFor("Download & install",async ()=>await InstallVoiceUpdate());voiceInstallButton.IsEnabled=voiceInstallerUrl!=null&&!voiceUpdateBusy;voiceInstallButton.Margin=new Thickness(0,8,0,0);panel.Children.Add(voiceInstallButton);var auto=new CheckBox{Content="Automatically check for updates",IsChecked=preferences.GetValueOrDefault("autoUpdateCheck","True")!="False",Margin=new Thickness(0,18,0,8)};auto.Checked+=(_,_)=>{preferences["autoUpdateCheck"]="True";SavePreferences();};auto.Unchecked+=(_,_)=>{preferences["autoUpdateCheck"]="False";SavePreferences();};panel.Children.Add(auto);panel.Children.Add(new TextBlock{Text="Checks every 30 minutes while signed in. Updates are downloaded from the company release service and verified against the published SHA-256 checksum.",TextWrapping=TextWrapping.Wrap,Foreground=SmsMuted,Margin=new Thickness(0,8,0,0)});return panel;}
+ private StackPanel BuildVoiceUpdateSettings(){var panel=new StackPanel();panel.Children.Add(new TextBlock{Text="Installed version: "+VoiceInstalledVersion.ToString(3)+" Alpha",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,8)});voiceUpdateLabel=new TextBlock{Text=voiceUpdateStatus,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,12)};panel.Children.Add(voiceUpdateLabel);panel.Children.Add(ButtonFor("Check for updates",async ()=>await CheckVoiceUpdate()));voiceInstallButton=ButtonFor("Download & install",async ()=>await InstallVoiceUpdate());voiceInstallButton.IsEnabled=voiceInstallerUrl!=null&&!voiceUpdateBusy;voiceInstallButton.Margin=new Thickness(0,8,0,0);panel.Children.Add(voiceInstallButton);var auto=new CheckBox{Content="Automatically check for updates",IsChecked=preferences.GetValueOrDefault("autoUpdateCheck","True")!="False",Margin=new Thickness(0,18,0,8)};auto.Checked+=(_,_)=>{preferences["autoUpdateCheck"]="True";SavePreferences();};auto.Unchecked+=(_,_)=>{preferences["autoUpdateCheck"]="False";SavePreferences();};panel.Children.Add(auto);panel.Children.Add(new TextBlock{Text="Checks every 30 minutes while signed in. Updates are downloaded from GitHub Releases and verified against the published SHA-256 checksum.",TextWrapping=TextWrapping.Wrap,Foreground=SmsMuted,Margin=new Thickness(0,8,0,0)});return panel;}
  private Uri? voiceInstallerUrl;
  private string voiceInstallerHash="";
  private Button? voiceInstallButton;
  private void VoiceUpdateStatus(string value){voiceUpdateStatus=value;if(voiceUpdateLabel!=null)voiceUpdateLabel.Text=value;}
- private static bool TrustedVoiceRelease(Uri uri)=>uri.Scheme==Uri.UriSchemeHttps&&(uri.Host.Equals("www.jpgstudiosproductionsllc.com",StringComparison.OrdinalIgnoreCase)||uri.Host.Equals("jpgstudiosproductionsllc.com",StringComparison.OrdinalIgnoreCase))&&uri.IsDefaultPort&&string.IsNullOrEmpty(uri.UserInfo);
+ private const string VoiceReleaseRepo="JPGStudios-Development/JPGStudios-Voice-Releases";
+ private static bool TrustedVoiceRelease(Uri uri)=>uri.Scheme=="https"&&uri.Host=="github.com"&&uri.IsDefaultPort&&string.IsNullOrEmpty(uri.UserInfo)&&uri.AbsolutePath.StartsWith("/"+VoiceReleaseRepo+"/releases/download/",StringComparison.OrdinalIgnoreCase);
  private async System.Threading.Tasks.Task CheckVoiceUpdate(){
- if(voiceUpdateBusy||!HasSession)return;voiceUpdateBusy=true;voiceInstallerUrl=null;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=false;VoiceUpdateStatus("Checking for updates…");
+ if(voiceUpdateBusy||!HasSession)return;voiceUpdateBusy=true;voiceInstallerUrl=null;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=false;VoiceUpdateStatus("Checking GitHub for updates…");
  try{
- using var handler=new System.Net.Http.HttpClientHandler{AllowAutoRedirect=false};using var client=new System.Net.Http.HttpClient(handler){Timeout=TimeSpan.FromSeconds(20)};
- using var response=await client.GetAsync("https://www.jpgstudiosproductionsllc.com/voice-updates.json");response.EnsureSuccessStatusCode();
- using var json=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());var root=json.RootElement;
- if(!Version.TryParse(root.GetProperty("version").GetString(),out var latest))throw new Exception("Invalid release version.");
- var installed=VoiceInstalledVersion;var normalized=new Version(installed.Major,installed.Minor,Math.Max(0,installed.Build));
- if(latest<=normalized){VoiceUpdateStatus("You're up to date. Last checked "+DateTime.Now.ToString("g"));return;}
- if(!Uri.TryCreate(root.GetProperty("installerUrl").GetString(),UriKind.Absolute,out var uri)||!TrustedVoiceRelease(uri)||!uri.AbsolutePath.EndsWith(".msi",StringComparison.OrdinalIgnoreCase))throw new Exception("Invalid installer address.");
- var hash=root.GetProperty("sha256").GetString()??"";if(!System.Text.RegularExpressions.Regex.IsMatch(hash,"^[A-Fa-f0-9]{64}$"))throw new Exception("Invalid installer checksum.");
- voiceInstallerUrl=uri;voiceInstallerHash=hash;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=true;
- VoiceUpdateStatus("Version "+latest+" is available. Ready to download and install.");
- }catch(Exception ex){VoiceUpdateStatus("Unable to check for updates: "+ex.Message);}finally{voiceUpdateBusy=false;}
+ using var client=new System.Net.Http.HttpClient(){Timeout=TimeSpan.FromSeconds(20)};client.DefaultRequestHeaders.UserAgent.ParseAdd("JPGStudios-Voice/1.0");client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+ using var response=await client.GetAsync("https://api.github.com/repos/"+VoiceReleaseRepo+"/releases?per_page=30");
+ if(response.StatusCode==System.Net.HttpStatusCode.NotFound){VoiceUpdateStatus("Release repository is not available yet.");return;}response.EnsureSuccessStatusCode();
+ using var json=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+ var installed=VoiceInstalledVersion;var normalized=new Version(installed.Major,installed.Minor,Math.Max(0,installed.Build));Version? best=null;Uri? bestUri=null;string bestHash="";
+ foreach(var release in json.RootElement.EnumerateArray()){
+ if(release.GetProperty("draft").GetBoolean())continue;
+ var tag=release.GetProperty("tag_name").GetString()??"";if(!Version.TryParse(tag.TrimStart('v','V').Split('-')[0],out var latest)||latest<=normalized||(best!=null&&latest<=best))continue;
+ foreach(var asset in release.GetProperty("assets").EnumerateArray()){
+ var name=asset.GetProperty("name").GetString()??"";if(!name.StartsWith("JPGStudios-Voice-",StringComparison.OrdinalIgnoreCase)||!name.EndsWith("-Setup.exe",StringComparison.OrdinalIgnoreCase))continue;
+ if(!Uri.TryCreate(asset.GetProperty("browser_download_url").GetString(),UriKind.Absolute,out var uri)||!TrustedVoiceRelease(uri))continue;
+ if(!asset.TryGetProperty("digest",out var digest))continue;var hash=digest.GetString()??"";if(!System.Text.RegularExpressions.Regex.IsMatch(hash,"^sha256:[A-Fa-f0-9]{64}$"))continue;
+ best=latest;bestUri=uri;bestHash=hash.Substring(7);break;
+ }}
+ if(bestUri==null){VoiceUpdateStatus("No newer verified installer found. Last checked "+DateTime.Now.ToString("g"));return;}
+ voiceInstallerUrl=bestUri;voiceInstallerHash=bestHash;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=true;VoiceUpdateStatus("Version "+best+" is available. Ready to download and install.");
+ }catch(Exception ex){VoiceUpdateStatus("Unable to check GitHub for updates: "+ex.Message);}finally{voiceUpdateBusy=false;}
  }
  private async System.Threading.Tasks.Task InstallVoiceUpdate(){
  if(voiceUpdateBusy||!HasSession||voiceInstallerUrl==null)return;
@@ -563,14 +570,14 @@ public partial class MainWindow : Window {
  voiceUpdateBusy=true;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=false;
  string? file=null;
  try{
- var folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"JPGStudiosVoice",Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(folder);file=System.IO.Path.Combine(folder,"VoiceUpdate.msi");
- using var handler=new System.Net.Http.HttpClientHandler{AllowAutoRedirect=false};using var client=new System.Net.Http.HttpClient(handler){Timeout=TimeSpan.FromMinutes(15)};
+ var folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"JPGStudiosVoice",Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(folder);file=System.IO.Path.Combine(folder,"VoiceUpdate.exe");
+ using var handler=new System.Net.Http.HttpClientHandler{AllowAutoRedirect=true};using var client=new System.Net.Http.HttpClient(handler){Timeout=TimeSpan.FromMinutes(15)};
  using var response=await client.GetAsync(voiceInstallerUrl,System.Net.Http.HttpCompletionOption.ResponseHeadersRead);response.EnsureSuccessStatusCode();
  var total=response.Content.Headers.ContentLength;long received=0;using(var input=await response.Content.ReadAsStreamAsync())using(var output=System.IO.File.Create(file)){var buffer=new byte[81920];int n;while((n=await input.ReadAsync(buffer.AsMemory()))>0){received+=n;if(received>1073741824)throw new Exception("Installer exceeds size limit.");await output.WriteAsync(buffer.AsMemory(0,n));VoiceUpdateStatus(total>0?"Downloading update… "+(received*100/total)+"%":"Downloading update… "+(received/1048576)+" MB");}}
  VoiceUpdateStatus("Verifying installer…");using(var stream=System.IO.File.OpenRead(file)){var actual=Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream));if(!actual.Equals(voiceInstallerHash,StringComparison.OrdinalIgnoreCase))throw new Exception("Installer checksum mismatch.");}
  if(callAgent!=null||declineIncoming!=null)throw new Exception("Finish your call before installing.");
  if(MessageBox.Show(this,"The verified installer will open and Voice will close. Follow the Windows installer prompts.","Install update",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
- var start=new System.Diagnostics.ProcessStartInfo("msiexec.exe"){UseShellExecute=true};start.ArgumentList.Add("/i");start.ArgumentList.Add(file);System.Diagnostics.Process.Start(start);voiceExit=true;Close();
+ var start=new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true};System.Diagnostics.Process.Start(start);voiceExit=true;Close();
  }catch(Exception ex){VoiceUpdateStatus("Update failed: "+ex.Message);if(file!=null)try{System.IO.File.Delete(file);}catch{}}
  finally{voiceUpdateBusy=false;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=voiceInstallerUrl!=null;}
  }
