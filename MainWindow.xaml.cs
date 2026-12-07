@@ -530,20 +530,20 @@ public partial class MainWindow : Window {
  if(selectedSettings=="Software Update")Section("Software Update","Manage application updates from GitHub Releases.",BuildVoiceUpdateSettings());
  if(selectedSettings=="Connection"){var connections=new StackPanel();connectionSummary=connections;UpdateConnectionSummary();Section("Connection","Account, phone registration and service availability.",connections);}
  }
- private readonly System.Windows.Threading.DispatcherTimer voiceUpdateTimer=new(){Interval=TimeSpan.FromMinutes(30)};
+ private readonly System.Windows.Threading.DispatcherTimer voiceUpdateTimer=new(){Interval=TimeSpan.FromMinutes(5)};
  private string voiceUpdateStatus="Not checked yet";
  private TextBlock? voiceUpdateLabel;
  private bool voiceUpdateBusy;
  private static Version VoiceInstalledVersion=>System.Reflection.Assembly.GetExecutingAssembly().GetName().Version??new Version(0,1,0);
- private void StartVoiceUpdateChecks(){voiceUpdateTimer.Tick+=async (_,_)=>{if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate();};voiceUpdateTimer.Start();Loaded+=async (_,_)=>{await System.Threading.Tasks.Task.Delay(15000);if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate();};}
- private StackPanel BuildVoiceUpdateSettings(){var panel=new StackPanel();panel.Children.Add(new TextBlock{Text="Installed version: "+VoiceInstalledVersion.ToString(3)+" Alpha",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,8)});voiceUpdateLabel=new TextBlock{Text=voiceUpdateStatus,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,12)};panel.Children.Add(voiceUpdateLabel);panel.Children.Add(ButtonFor("Check for updates",async ()=>await CheckVoiceUpdate()));voiceInstallButton=ButtonFor("Download & install",async ()=>await InstallVoiceUpdate());voiceInstallButton.IsEnabled=voiceInstallerUrl!=null&&!voiceUpdateBusy;voiceInstallButton.Margin=new Thickness(0,8,0,0);panel.Children.Add(voiceInstallButton);var auto=new CheckBox{Content="Automatically check for updates",IsChecked=preferences.GetValueOrDefault("autoUpdateCheck","True")!="False",Margin=new Thickness(0,18,0,8)};auto.Checked+=(_,_)=>{preferences["autoUpdateCheck"]="True";SavePreferences();};auto.Unchecked+=(_,_)=>{preferences["autoUpdateCheck"]="False";SavePreferences();};panel.Children.Add(auto);panel.Children.Add(new TextBlock{Text="Checks every 30 minutes while signed in. Updates are downloaded from GitHub Releases and verified against the published SHA-256 checksum.",TextWrapping=TextWrapping.Wrap,Foreground=SmsMuted,Margin=new Thickness(0,8,0,0)});return panel;}
+ private void StartVoiceUpdateChecks(){voiceUpdateTimer.Tick+=async (_,_)=>{if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate(true);};voiceUpdateTimer.Start();Loaded+=async (_,_)=>{await System.Threading.Tasks.Task.Delay(15000);if(HasSession&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await CheckVoiceUpdate(true);};}
+ private StackPanel BuildVoiceUpdateSettings(){var panel=new StackPanel();panel.Children.Add(new TextBlock{Text="Installed version: "+VoiceInstalledVersion.ToString(3)+" Alpha",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,8)});voiceUpdateLabel=new TextBlock{Text=voiceUpdateStatus,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,12)};panel.Children.Add(voiceUpdateLabel);panel.Children.Add(ButtonFor("Check for updates",async ()=>await CheckVoiceUpdate()));voiceInstallButton=ButtonFor("Download & install",async ()=>await InstallVoiceUpdate());voiceInstallButton.IsEnabled=voiceInstallerUrl!=null&&!voiceUpdateBusy;voiceInstallButton.Margin=new Thickness(0,8,0,0);panel.Children.Add(voiceInstallButton);var auto=new CheckBox{Content="Automatically check and install updates",IsChecked=preferences.GetValueOrDefault("autoUpdateCheck","True")!="False",Margin=new Thickness(0,18,0,8)};auto.Checked+=(_,_)=>{preferences["autoUpdateCheck"]="True";SavePreferences();};auto.Unchecked+=(_,_)=>{preferences["autoUpdateCheck"]="False";SavePreferences();};panel.Children.Add(auto);panel.Children.Add(new TextBlock{Text="Checks every 5 minutes while signed in. Verified updates install automatically when no call is active. Voice restarts after installation.",TextWrapping=TextWrapping.Wrap,Foreground=SmsMuted,Margin=new Thickness(0,8,0,0)});return panel;}
  private Uri? voiceInstallerUrl;
  private string voiceInstallerHash="";
  private Button? voiceInstallButton;
  private void VoiceUpdateStatus(string value){voiceUpdateStatus=value;if(voiceUpdateLabel!=null)voiceUpdateLabel.Text=value;}
- private const string VoiceReleaseRepo="JPGStudios-Development/JPGStudios-Voice-Releases";
+ private const string VoiceReleaseRepo="JPGStudios-Development/JPGStudios-Voice";
  private static bool TrustedVoiceRelease(Uri uri)=>uri.Scheme=="https"&&uri.Host=="github.com"&&uri.IsDefaultPort&&string.IsNullOrEmpty(uri.UserInfo)&&uri.AbsolutePath.StartsWith("/"+VoiceReleaseRepo+"/releases/download/",StringComparison.OrdinalIgnoreCase);
- private async System.Threading.Tasks.Task CheckVoiceUpdate(){
+ private async System.Threading.Tasks.Task CheckVoiceUpdate(bool automatic=false){
  if(voiceUpdateBusy||!HasSession)return;voiceUpdateBusy=true;voiceInstallerUrl=null;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=false;VoiceUpdateStatus("Checking GitHub for updates…");
  try{
  using var client=new System.Net.Http.HttpClient(){Timeout=TimeSpan.FromSeconds(20)};client.DefaultRequestHeaders.UserAgent.ParseAdd("JPGStudios-Voice/1.0");client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -563,8 +563,9 @@ public partial class MainWindow : Window {
  if(bestUri==null){VoiceUpdateStatus("No newer verified installer found. Last checked "+DateTime.Now.ToString("g"));return;}
  voiceInstallerUrl=bestUri;voiceInstallerHash=bestHash;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=true;VoiceUpdateStatus("Version "+best+" is available. Ready to download and install.");
  }catch(Exception ex){VoiceUpdateStatus("Unable to check GitHub for updates: "+ex.Message);}finally{voiceUpdateBusy=false;}
+ if(automatic&&voiceInstallerUrl!=null&&preferences.GetValueOrDefault("autoUpdateCheck","True")!="False")await InstallVoiceUpdate(true);
  }
- private async System.Threading.Tasks.Task InstallVoiceUpdate(){
+ private async System.Threading.Tasks.Task InstallVoiceUpdate(bool automatic=false){
  if(voiceUpdateBusy||!HasSession||voiceInstallerUrl==null)return;
  if(callAgent!=null||declineIncoming!=null){VoiceUpdateStatus("Finish your call before installing an update.");return;}
  voiceUpdateBusy=true;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=false;
@@ -576,8 +577,11 @@ public partial class MainWindow : Window {
  var total=response.Content.Headers.ContentLength;long received=0;using(var input=await response.Content.ReadAsStreamAsync())using(var output=System.IO.File.Create(file)){var buffer=new byte[81920];int n;while((n=await input.ReadAsync(buffer.AsMemory()))>0){received+=n;if(received>1073741824)throw new Exception("Installer exceeds size limit.");await output.WriteAsync(buffer.AsMemory(0,n));VoiceUpdateStatus(total>0?"Downloading update… "+(received*100/total)+"%":"Downloading update… "+(received/1048576)+" MB");}}
  VoiceUpdateStatus("Verifying installer…");using(var stream=System.IO.File.OpenRead(file)){var actual=Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream));if(!actual.Equals(voiceInstallerHash,StringComparison.OrdinalIgnoreCase))throw new Exception("Installer checksum mismatch.");}
  if(callAgent!=null||declineIncoming!=null)throw new Exception("Finish your call before installing.");
- if(MessageBox.Show(this,"The verified installer will open and Voice will close. Follow the Windows installer prompts.","Install update",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
- var start=new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true};System.Diagnostics.Process.Start(start);voiceExit=true;Close();
+ if(!HasSession|| (automatic&&preferences.GetValueOrDefault("autoUpdateCheck","True")=="False"))return;
+ if(!automatic&&MessageBox.Show(this,"The verified installer will open and Voice will close. Follow the Windows installer prompts.","Install update",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
+ var start=new System.Diagnostics.ProcessStartInfo(file){UseShellExecute=true};
+ if(automatic){start.Arguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS";}
+ System.Diagnostics.Process.Start(start);voiceExit=true;Close();
  }catch(Exception ex){VoiceUpdateStatus("Update failed: "+ex.Message);if(file!=null)try{System.IO.File.Delete(file);}catch{}}
  finally{voiceUpdateBusy=false;if(voiceInstallButton!=null)voiceInstallButton.IsEnabled=voiceInstallerUrl!=null;}
  }
