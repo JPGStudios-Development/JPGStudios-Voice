@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-#define MyAppVersion "2.5.0"
+#define MyAppVersion "3.0.0"
 #endif
 #define MyAppName "JPGStudios Voice"
 #define MyAppExeName "JPGStudios.Voice.exe"
