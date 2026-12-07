@@ -1001,17 +1001,34 @@ public partial class MainWindow : Window {
  private string GroupPath(string n)=>"/api/internal/groups/"+long.Parse(n.Substring(6));
  private async void CreateVoiceGroup(){
  try{using var directory=await MessagingRequest("/api/internal/directory");
- var panel=new StackPanel{Margin=new Thickness(20)};var name=new TextBox{Height=36,Margin=new Thickness(0,0,0,12)};
- panel.Children.Add(new TextBlock{Text="Group name"});panel.Children.Add(name);
+ var surface=new SolidColorBrush(darkMode?Color.FromRgb(24,24,24):Colors.White);
+ var card=new SolidColorBrush(darkMode?Color.FromRgb(38,38,38):Color.FromRgb(241,245,249));
+ var blue=new SolidColorBrush(Color.FromRgb(37,99,235));
+ var panel=new StackPanel{Margin=new Thickness(26)};
+ TextBlock Label(string t,int size,Brush ink)=>new TextBlock{Text=t,FontSize=size,Foreground=ink,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};
+ panel.Children.Add(Label("Create a group",26,SmsInk));panel.Children.Add(Label("Bring your team together in one conversation.",13,SmsMuted));
+ panel.Children.Add(Label("Group name",13,SmsInk));
+ var name=new TextBox{Height=42,MaxLength=100,FontSize=15,Padding=new Thickness(10,8,10,8),Background=card,Foreground=SmsInk,BorderBrush=SmsMuted,CaretBrush=SmsInk,Margin=new Thickness(0,0,0,18)};panel.Children.Add(name);
+ panel.Children.Add(Label("Select members",16,SmsInk));var counter=Label("0 selected · Choose at least two coworkers",12,SmsMuted);panel.Children.Add(counter);
  var choices=new System.Collections.Generic.List<CheckBox>();
- foreach(var p in directory.RootElement.GetProperty("employees").EnumerateArray()){var ext=p.GetProperty("extension").GetString()??"";var cb=new CheckBox{Content=p.GetProperty("display_name").GetString()+" · "+ext,Tag=ext,Margin=new Thickness(0,5,0,5)};choices.Add(cb);panel.Children.Add(cb);}
- var dialog=new Window{Title="New group",Owner=this,Width=420,Height=500,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=new ScrollViewer{Content=panel}};
- var create=new Button{Content="Create group",Height=38,Margin=new Thickness(0,15,0,0)};panel.Children.Add(create);
- create.Click+=async (_,_)=>{create.IsEnabled=false;try{using var result=await MessagingRequest("/api/internal/groups/create",System.Text.Json.JsonSerializer.Serialize(new{name=name.Text.Trim(),members=choices.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray()}));dialog.Close();await RefreshSms();}catch(Exception ex){MessageBox.Show(ex.Message);create.IsEnabled=true;}};dialog.ShowDialog();
+ var members=new StackPanel();
+ var own=preferences.GetValueOrDefault("sipExtension","");var ownName=ProfileValue("name");
+ foreach(var p in directory.RootElement.GetProperty("employees").EnumerateArray()){
+ var ext=p.GetProperty("extension").GetString()??"";var display=p.GetProperty("display_name").GetString()??ext;if(ext==own||string.Equals(display,ownName,StringComparison.OrdinalIgnoreCase))continue;
+ var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(ContactAvatar(display,36));var labels=new StackPanel{Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};labels.Children.Add(Label(display,14,SmsInk));labels.Children.Add(Label("Extension "+ext,11,SmsMuted));row.Children.Add(labels);
+ var cb=new CheckBox{Content=row,Tag=ext,Foreground=SmsInk,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(8),Margin=new Thickness(0,2,0,2)};choices.Add(cb);members.Children.Add(new Border{Background=card,CornerRadius=new CornerRadius(10),Padding=new Thickness(8,3,8,3),Margin=new Thickness(0,0,0,5),Child=cb});}
+ panel.Children.Add(new ScrollViewer{Content=members,MaxHeight=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+ var dialog=new Window{Title="New group • JPGStudios Voice",Owner=this,Width=480,Height=690,MinHeight=440,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=surface,Foreground=SmsInk,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+ var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
+ var cancel=ButtonFor("Cancel",()=>dialog.Close());cancel.Background=card;cancel.Foreground=SmsInk;cancel.Padding=new Thickness(20,10,20,10);cancel.Margin=new Thickness(0,0,8,0);actions.Children.Add(cancel);
+ var create=new Button{Content="Create group",Height=42,Padding=new Thickness(20,0,20,0),Background=blue,Foreground=Brushes.White,Template=PhoneButtonTemplate(),IsEnabled=false};actions.Children.Add(create);panel.Children.Add(actions);
+ void Validate(){int n=choices.Count(x=>x.IsChecked==true);counter.Text=n+" selected · Choose at least two coworkers";create.IsEnabled=n>=2&&!string.IsNullOrWhiteSpace(name.Text);}
+ name.TextChanged+=(_,_)=>Validate();foreach(var cb in choices){cb.Checked+=(_,_)=>Validate();cb.Unchecked+=(_,_)=>Validate();}
+ create.Click+=async (_,_)=>{create.IsEnabled=false;cancel.IsEnabled=false;try{using var result=await MessagingRequest("/api/internal/groups/create",System.Text.Json.JsonSerializer.Serialize(new{name=name.Text.Trim(),members=choices.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray()}));dialog.Close();await RefreshSms();}catch(Exception ex){MessageBox.Show(ex.Message);cancel.IsEnabled=true;Validate();}};dialog.ShowDialog();
  }catch(Exception ex){MessageBox.Show(ex.Message);}
  }
  private void RenderSmsList(){
- ActivityList.Children.Clear();ActivityList.Children.Add(ButtonFor("+ New group",()=>CreateVoiceGroup()));var query=SearchBox?.Text??"";
+ ActivityList.Children.Clear();var newGroup=ButtonFor("+  New group",()=>CreateVoiceGroup());newGroup.Background=Brushes.Transparent;newGroup.Foreground=new SolidColorBrush(darkMode?Color.FromRgb(96,165,250):Color.FromRgb(37,99,235));newGroup.HorizontalContentAlignment=HorizontalAlignment.Left;newGroup.Padding=new Thickness(12,9,12,9);newGroup.Margin=new Thickness(0,0,0,6);ActivityList.Children.Add(newGroup);var query=SearchBox?.Text??"";
  foreach(var group in smsEntries.GroupBy(m=>m.Number).OrderByDescending(g=>g.Max(m=>m.Time))){
  var latest=group.OrderByDescending(m=>m.Time).First();var number=group.Key;
  if(!string.IsNullOrWhiteSpace(query)&&!SmsNumber(number).Contains(query,StringComparison.OrdinalIgnoreCase)&&!number.Contains(query)&&!group.Any(m=>m.Body.Contains(query,StringComparison.OrdinalIgnoreCase)))continue;
