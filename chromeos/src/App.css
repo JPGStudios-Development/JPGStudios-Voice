@@ -357,3 +357,16 @@ footer span:last-child { color: var(--accent); }
   .brand { font-size: 14px; }
   .status { display: none; }
 }
+
+/* ChromeOS motion and viewport corrections */
+html, body, #root { width:100%; height:100%; max-width:none; margin:0; padding:0; }
+body { display:block; }
+#root { display:block; text-align:left; }
+.app { width:100%; }
+@keyframes voice-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes voice-fade { from { opacity:0; } to { opacity:1; } }
+.welcome, .dialog { animation:voice-enter 240ms ease-out both; }
+.overlay, .keypad { animation:voice-fade 180ms ease-out both; }
+button { transition:background-color 150ms ease, color 150ms ease, transform 150ms ease; }
+button:not(:disabled):active { transform:scale(.96); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
