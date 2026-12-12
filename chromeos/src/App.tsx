@@ -22,7 +22,7 @@ const digits = [
 ]
 
 type Profile = {name?:string; email?:string; extension?:string}
-type Entry = {id?:number; body?:string; text?:string; direction?:string; sender_name?:string; from?:string; to?:string; created_at?:string}
+type Entry = {id?:number; body?:string; text?:string; direction?:string; sender_name?:string; from?:string; to?:string; sender?:string; recipient?:string; status?:string; created_at?:string}
 type Employee = {extension?:string; display_name?:string}
 async function api(path:string, payload?:unknown) {
   const response = await fetch('/voice-api'+path, {credentials:'same-origin', ...(payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})})
@@ -30,6 +30,7 @@ async function api(path:string, payload?:unknown) {
   if (!response.ok) throw new Error(data.error || 'Request failed')
   return data
 }
+const peer = (m:Entry) => m.direction === 'outbound' ? (m.recipient || m.to || '') : (m.sender || m.from || '')
 function App() {
   const [page, setPage] = useState('Calls')
   const [number, setNumber] = useState('')
@@ -83,6 +84,10 @@ function App() {
     catch(e){setMessageError(String(e))}
     finally{setBusy(false)}
   }
+  const [search,setSearch] = useState('')
+  const [newMessage,setNewMessage] = useState(false)
+  const conversations = [...new Set(entries.map(peer).filter(Boolean))].filter(p=>!search||p.toLowerCase().includes(search.toLowerCase())||directory.some(d=>d.extension===p&&d.display_name?.toLowerCase().includes(search.toLowerCase())))
+  const nameFor = (p:string) => directory.find(d=>d.extension===p)?.display_name || groups.find(g=>'group:'+g.id===p)?.name || p
   return (
     <div className={`app ${dark ? 'dark' : ''}`}>
       <header>
@@ -93,7 +98,7 @@ function App() {
 
         <div className="search">
           <Search size={20}/>
-          <input placeholder="Search calls, messages and contacts"/>
+          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search calls, messages and contacts"/>
         </div>
 
         <div className="header-actions">
@@ -128,13 +133,13 @@ function App() {
 
         <aside className="panel activity">
           <h3>{page}</h3>
-          <p className="muted">
+          {page==='Messages' && profile ? <><button className="new-message" onClick={()=>{setRecipient('');setNewMessage(true)}}>+　Send new message</button>{[...new Set([...conversations,...groups.map(g=>'group:'+g.id)])].map(p=><button key={p} className={'conversation '+(recipient===p?'active':'')} onClick={()=>{setRecipient(p);setNewMessage(false)}}><strong>{nameFor(p)}</strong><small>{p.startsWith('group:')?'Group conversation':p}</small></button>)}</> : <p className="muted">
             {page === 'Calls'
               ? 'Sign in to view call history.'
               : page === 'About'
               ? 'Application information'
-              : 'Company sign-in required.'}
-          </p>
+              : profile ? 'Company account connected.' : 'Company sign-in required.'}
+          </p>}
         </aside>
 
         <section className="panel workspace">
@@ -161,17 +166,15 @@ function App() {
               </button>
             </div>
           ) : page === 'Messages' && profile ? (
-            <div className="welcome" style={{textAlign:'left'}}>
-              <h1>Messages</h1>
-              <input style={{padding:12,border:'1px solid #999'}} value={recipient} onChange={e=>setRecipient(e.target.value)} placeholder="Recipient extension or phone number"/>
-              <div>{directory.map(p=><button key={p.extension} onClick={()=>setRecipient(p.extension||'')}>{p.display_name}</button>)}{groups.map(g=><button key={g.id} onClick={()=>setRecipient('group:'+g.id)}>{g.name}</button>)}</div>
-              <div style={{maxHeight:260,overflow:'auto'}}>{entries.filter(m=>recipient.startsWith('group:')||!recipient||m.from===recipient||m.to===recipient).map((m,i)=><div className="service" key={i}><small>{m.sender_name||m.from||m.direction} · {m.created_at}</small><p>{m.body||m.text}</p></div>)}</div>
-              <input style={{padding:12,border:'1px solid #999'}} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a message"/>
-              <button className="primary" disabled={busy||!recipient||!draft.trim()} onClick={send}>Send</button>
-              <p role="status">{messageError}</p>
+            <div className="message-workspace">
+              <div className="message-heading">{recipient ? nameFor(recipient) : 'Messages'}</div>
+              {newMessage && <input className="recipient" value={recipient} onChange={e=>setRecipient(e.target.value)} placeholder="Enter an extension or phone number"/>}
+              <div className="message-thread">{!recipient ? <p className="muted empty-thread">Select a conversation or start a new message.</p> : entries.filter(m=>recipient.startsWith('group:')||peer(m)===recipient).sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')).map((m,i)=><div className={'message-row '+(m.direction==='outbound'?'outbound':'')} key={i}><div className="bubble"><small>{m.sender_name||m.sender||m.direction}</small><p>{m.body||m.text}</p><small>{m.created_at ? new Date(m.created_at).toLocaleString() : ''} {m.status}</small></div></div>)}</div>
+              <p role="status" className="message-error">{messageError}</p>
+              <form className="composer" onSubmit={e=>{e.preventDefault();void send()}}><textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a message…"/><button className="primary" aria-label="Send message" disabled={busy||!recipient||!draft.trim()}>➤</button></form>
             </div>
           ) : page === 'Contacts' && profile ? (
-            <div className="welcome"><h1>Company directory</h1>{directory.map(p=><div key={p.extension}><button onClick={()=>{setRecipient(p.extension||'');setPage('Messages')}}>{p.display_name} · {p.extension}</button></div>)}<p>{messageError}</p></div>
+            <div className="welcome"><h1>Company directory</h1>{directory.map(p=><div key={p.extension}><button onClick={()=>{setRecipient(p.extension||'');setNewMessage(false);setPage('Messages')}}>{p.display_name} · {p.extension}</button></div>)}<p>{messageError}</p></div>
           ) : page === 'About' ? (
             <div className="welcome">
               <img className="about-logo"
