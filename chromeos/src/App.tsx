@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Phone, MessageSquare, Contact, Settings,
   Info, Search, UserCircle, Delete, ChevronDown,
@@ -21,6 +21,15 @@ const digits = [
   ['*',''], ['0','+'], ['#','']
 ]
 
+type Profile = {name?:string; email?:string; extension?:string}
+type Entry = {id?:number; body?:string; text?:string; direction?:string; sender_name?:string; from?:string; to?:string; created_at?:string}
+type Employee = {extension?:string; display_name?:string}
+async function api(path:string, payload?:unknown) {
+  const response = await fetch('/voice-api'+path, {credentials:'same-origin', ...(payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})})
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || 'Request failed')
+  return data
+}
 function App() {
   const [page, setPage] = useState('Calls')
   const [number, setNumber] = useState('')
@@ -29,6 +38,51 @@ function App() {
   const [dark, setDark] = useState(false)
   const [account, setAccount] = useState(false)
 
+  const [profile,setProfile] = useState<Profile|null>(null)
+  const [email,setEmail] = useState('')
+  const [password,setPassword] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const [entries,setEntries] = useState<Entry[]>([])
+  const [directory,setDirectory] = useState<Employee[]>([])
+  const [groups,setGroups] = useState<{id:number;name:string}[]>([])
+  const [recipient,setRecipient] = useState('')
+  const [draft,setDraft] = useState('')
+  const [messageError,setMessageError] = useState('')
+  useEffect(()=>{api('/me').then(setProfile).catch(()=>{})},[])
+  useEffect(()=>{
+    if (!profile) return
+    let active=true
+    const refresh=async()=>{
+      try {
+        const [external,internal,people,groupData]=await Promise.all([api('/api/messages'),api('/api/internal/messages'),api('/api/internal/directory'),api('/api/internal/groups')])
+        const history=recipient.startsWith('group:') ? await api('/api/internal/groups/'+recipient.slice(6)+'/messages') : null
+        if(active){setEntries(history ? history.messages || [] : [...(external.messages || []),...(internal.messages || [])]);setDirectory(people.employees || []);setGroups(groupData.groups || []);setMessageError('')}
+      } catch(e){if(active)setMessageError(String(e))}
+    }
+    void refresh()
+    const timer=setInterval(refresh,5000)
+    return ()=>{active=false;clearInterval(timer)}
+  },[profile,recipient])
+  async function login(){
+    setBusy(true);setError('')
+    try{setProfile(await api('/login',{email,password}));setAccount(false)}
+    catch(e){setError(String(e))}
+    finally{setPassword('');setBusy(false)}
+  }
+  async function logout(){
+    setBusy(true);setError('')
+    try{const result=await api('/logout',{});if(!result.serverLogoutConfirmed)setError('Local session cleared; portal logout not confirmed')}
+    catch(e){setError(String(e))}
+    finally{setProfile(null);setEntries([]);setDirectory([]);setGroups([]);setRecipient('');setDraft('');setBusy(false)}
+  }
+  async function send(){
+    if(!recipient.trim()||!draft.trim())return
+    setBusy(true);setMessageError('')
+    try{const to=recipient.trim();await api(to.startsWith('group:')?'/api/internal/groups/'+to.slice(6)+'/messages/send':/^\d{4}$/.test(to)?'/api/internal/messages/send':'/api/messages/send',{to,text:draft.trim()});setDraft('')}
+    catch(e){setMessageError(String(e))}
+    finally{setBusy(false)}
+  }
   return (
     <div className={`app ${dark ? 'dark' : ''}`}>
       <header>
@@ -54,7 +108,7 @@ function App() {
           <button className="account"
             onClick={() => setAccount(true)}>
             <UserCircle size={32}/>
-            Hi, sign in
+            {profile ? 'Hi, '+(profile.name || profile.email || 'Employee') : 'Hi, sign in'}
             <ChevronDown size={16}/>
           </button>
         </div>
@@ -97,7 +151,7 @@ function App() {
 
               <div className="service">
                 <small>PHONE SERVICE</small>
-                <h3>● Sign in required</h3>
+                <h3>{profile ? '● Phone offline' : '● Sign in required'}</h3>
                 <p>Company phone connection</p>
               </div>
 
@@ -106,6 +160,18 @@ function App() {
                 Sign in to your company account
               </button>
             </div>
+          ) : page === 'Messages' && profile ? (
+            <div className="welcome" style={{textAlign:'left'}}>
+              <h1>Messages</h1>
+              <input style={{padding:12,border:'1px solid #999'}} value={recipient} onChange={e=>setRecipient(e.target.value)} placeholder="Recipient extension or phone number"/>
+              <div>{directory.map(p=><button key={p.extension} onClick={()=>setRecipient(p.extension||'')}>{p.display_name}</button>)}{groups.map(g=><button key={g.id} onClick={()=>setRecipient('group:'+g.id)}>{g.name}</button>)}</div>
+              <div style={{maxHeight:260,overflow:'auto'}}>{entries.filter(m=>recipient.startsWith('group:')||!recipient||m.from===recipient||m.to===recipient).map((m,i)=><div className="service" key={i}><small>{m.sender_name||m.from||m.direction} · {m.created_at}</small><p>{m.body||m.text}</p></div>)}</div>
+              <input style={{padding:12,border:'1px solid #999'}} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a message"/>
+              <button className="primary" disabled={busy||!recipient||!draft.trim()} onClick={send}>Send</button>
+              <p role="status">{messageError}</p>
+            </div>
+          ) : page === 'Contacts' && profile ? (
+            <div className="welcome"><h1>Company directory</h1>{directory.map(p=><div key={p.extension}><button onClick={()=>{setRecipient(p.extension||'');setPage('Messages')}}>{p.display_name} · {p.extension}</button></div>)}<p>{messageError}</p></div>
           ) : page === 'About' ? (
             <div className="welcome">
               <img className="about-logo"
@@ -151,7 +217,7 @@ function App() {
 
           <div className="caller">
             <small>CALL AS</small>
-            <p>No account connected</p>
+            <p>{profile ? profile.name || profile.email : 'No account connected'}</p>
           </div>
 
           <div className="dial-input">
@@ -166,7 +232,7 @@ function App() {
           <div className="company-contacts">
             <Users size={25}/>
             <strong>Company contacts</strong>
-            <small>Not synchronized yet</small>
+            <small>{profile ? directory.length+' employees' : 'Not synchronized yet'}</small>
           </div>
 
           {keypad && (
@@ -206,10 +272,12 @@ function App() {
             <img src="/assets/company-logo.png"/>
             <h2>Company sign-in</h2>
             <p>JPGStudios Productions LLC</p>
-            <p className="muted">
-              Company authentication is not connected
-              in this development build.
-            </p>
+            {profile ? <><p>{profile.name} · {profile.email}</p><button disabled={busy} onClick={logout}>Sign out</button></> : <form onSubmit={e=>{e.preventDefault();void login()}}>
+              <input style={{border:'1px solid #999',padding:12,marginBottom:12}} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Company email"/>
+              <input style={{border:'1px solid #999',padding:12,marginBottom:12}} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password"/>
+              <button className="primary" disabled={busy}>{busy?'Verifying company account…':'Sign in'}</button>
+            </form>}
+            <p role="status">{error}</p>
             <button className="primary"
               onClick={() => setAccount(false)}>
               Close
