@@ -1309,7 +1309,7 @@ public partial class MainWindow : Window {
          sessionExpiresUtc=expires;
          if(keepEnterpriseSessionOnDevice)SaveRememberedSession(cookies,expires);
          else ClearRememberedSession();
-         StoreRememberedEmail(ProfileValue("email"));
+         StoreRememberedEmail(rememberEmail.IsChecked==true?ProfileValue("email"):null);
          ApplyAccess();
          UpdateAccountHeader();
          CallerLabel.Text="Signed in • Phone starting";
@@ -1366,6 +1366,8 @@ public partial class MainWindow : Window {
      panel.Children.Add(new TextBlock{Text="Your default browser will open the official JPGStudios Employee Portal. Complete your company sign-in and required authenticator verification there; Voice will reconnect automatically.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)});
      var keep=new CheckBox{Content="Keep me signed in on this device (up to 8 hours)",IsChecked=false,Foreground=Brushes.DimGray,Margin=new Thickness(0,0,0,18)};
      panel.Children.Add(keep);
+     var rememberEmail=new CheckBox{Content="Remember my email",IsChecked=!string.IsNullOrWhiteSpace(ReadRememberedEmail()),Foreground=Brushes.DimGray,Margin=new Thickness(0,0,0,12)};
+     panel.Children.Add(rememberEmail);
      var status=new TextBlock{Text="Your password is never entered or stored in JPGStudios Voice.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,10),TextAlignment=TextAlignment.Center};
      panel.Children.Add(status);
      var submit=new Button{Content="Continue to company sign-in",Height=46,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(37,99,235)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};
