@@ -65,8 +65,7 @@ public partial class App : Application
                 await using var pipe = new NamedPipeServerStream(
                     PipeName, PipeDirection.In, 1,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous,
-                    4096, 4096,
-                    PipeAccessRuleForCurrentUser());
+                    4096, 4096);
 
                 await pipe.WaitForConnectionAsync(cancellationToken);
                 using var reader = new StreamReader(pipe);
