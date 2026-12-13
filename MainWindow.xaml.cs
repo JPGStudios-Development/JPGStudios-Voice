@@ -1159,6 +1159,12 @@ public partial class MainWindow : Window {
  }
 
  private bool accountBusy;
+ private string? pendingEnterpriseState;
+ private string? pendingEnterpriseVerifier;
+ private Window? enterpriseLoginDialog;
+ private TextBlock? enterpriseLoginStatus;
+ private bool keepEnterpriseSessionOnDevice;
+
  private System.Windows.Controls.Primitives.Popup? accountPopup;
  private void AccountClick(object sender,RoutedEventArgs e){
  if(accountPopup?.IsOpen==true){accountPopup.IsOpen=false;return;}
@@ -1189,58 +1195,201 @@ public partial class MainWindow : Window {
  private void ClearRememberedSession(){try{System.IO.File.Delete(SessionPath);}catch{MessageBox.Show("Unable to remove saved session from this computer.");}}
  private void SaveRememberedSession(System.Net.CookieContainer cookies,DateTimeOffset expires){try{var list=new System.Collections.Generic.List<SavedCookie>();foreach(System.Net.Cookie cookie in cookies.GetAllCookies()){if(cookie.Expired)continue;list.Add(new(cookie.Name,cookie.Value,cookie.Path,cookie.Domain,cookie.Secure,cookie.HttpOnly,cookie.Expires));}if(list.Count==0)return;var data=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new SavedSession(expires,list.ToArray()));System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SessionPath)!);System.IO.File.WriteAllBytes(SessionPath,System.Security.Cryptography.ProtectedData.Protect(data,null,System.Security.Cryptography.DataProtectionScope.CurrentUser));}catch{MessageBox.Show("Signed in, but unable to save your session securely.");}}
  private async System.Threading.Tasks.Task RestoreRememberedSession(){if(accountBusy||HasSession||!System.IO.File.Exists(SessionPath))return;accountBusy=true;System.Net.Http.HttpClient? client=null;try{var data=System.Security.Cryptography.ProtectedData.Unprotect(System.IO.File.ReadAllBytes(SessionPath),null,System.Security.Cryptography.DataProtectionScope.CurrentUser);var saved=System.Text.Json.JsonSerializer.Deserialize<SavedSession>(data);if(saved==null||saved.Expires<=DateTimeOffset.UtcNow){ClearRememberedSession();return;}var cookies=new System.Net.CookieContainer();foreach(var item in saved.Cookies){var cookie=new System.Net.Cookie(item.Name,item.Value,item.Path,item.Domain){Secure=item.Secure,HttpOnly=item.HttpOnly,Expires=item.Expires};if(!cookie.Expired)cookies.Add(cookie);}client=new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler{CookieContainer=cookies,UseCookies=true,AllowAutoRedirect=false}){BaseAddress=PortalOrigin,Timeout=TimeSpan.FromSeconds(15)};using var me=await client.GetAsync("/api/me");if(!me.IsSuccessStatusCode){ClearRememberedSession();return;}using var profile=System.Text.Json.JsonDocument.Parse(await me.Content.ReadAsStringAsync());if(!profile.RootElement.TryGetProperty("status",out var state)||!string.Equals(state.GetString(),"active",StringComparison.OrdinalIgnoreCase)){ClearRememberedSession();return;}employeeProfile=profile.RootElement.Clone();await LoadEmployeeAvatar(client);portalClient=client; messagingCookies=cookies;client=null;sessionToken="verified-cookie-session";sessionExpiresUtc=saved.Expires;ApplyAccess();UpdateAccountHeader();Show(DefaultVoicePage());await AutoRegisterSip();}catch{ /* Remain signed out when portal validation is unavailable. */ }finally{client?.Dispose();accountBusy=false;}}
+
+ private static string Base64Url(byte[] value) =>
+     Convert.ToBase64String(value).TrimEnd('=').Replace('+','-').Replace('/','_');
+
+ private async System.Threading.Tasks.Task BeginEnterpriseSignInAsync(){
+     pendingEnterpriseVerifier=Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+     pendingEnterpriseState=Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+     var challenge=Base64Url(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pendingEnterpriseVerifier)));
+     var query=string.Join("&",new[]{
+         "client_id="+Uri.EscapeDataString("jpgstudios-voice"),
+         "redirect_uri="+Uri.EscapeDataString("jpgstudios-voice://auth/callback"),
+         "response_type=code",
+         "state="+Uri.EscapeDataString(pendingEnterpriseState),
+         "code_challenge="+Uri.EscapeDataString(challenge),
+         "code_challenge_method=S256"
+     });
+     var destination=new Uri(PortalOrigin,"/enterprise/authorize?"+query);
+     enterpriseLoginStatus!.Text="Opening your secure JPGStudios sign-in page…";
+     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(destination.ToString()){UseShellExecute=true});
+     enterpriseLoginStatus.Text="Complete sign-in and company MFA in your browser. JPGStudios Voice will open automatically when verification finishes.";
+ }
+
+ private static System.Collections.Generic.Dictionary<string,string> ReadCallbackQuery(Uri uri){
+     var values=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+     foreach(var part in uri.Query.TrimStart('?').Split('&',StringSplitOptions.RemoveEmptyEntries)){
+         var pair=part.Split('=',2);
+         var key=Uri.UnescapeDataString(pair[0].Replace("+"," "));
+         var value=pair.Length>1?Uri.UnescapeDataString(pair[1].Replace("+"," ")):"";
+         values[key]=value;
+     }
+     return values;
+ }
+
+ public async System.Threading.Tasks.Task HandleEnterpriseCallbackAsync(string callback){
+     if(!Dispatcher.CheckAccess()){
+         await Dispatcher.InvokeAsync(()=>HandleEnterpriseCallbackAsync(callback));
+         return;
+     }
+     if(string.IsNullOrWhiteSpace(pendingEnterpriseState)||string.IsNullOrWhiteSpace(pendingEnterpriseVerifier))return;
+     System.Net.Http.HttpClient? client=null;
+     try{
+         if(!Uri.TryCreate(callback,UriKind.Absolute,out var callbackUri)||
+            callbackUri.Scheme!="jpgstudios-voice"||
+            callbackUri.Host!="auth"||
+            callbackUri.AbsolutePath!="/callback"){
+             throw new Exception("The sign-in callback was not recognized.");
+         }
+         var values=ReadCallbackQuery(callbackUri);
+         if(!values.TryGetValue("state",out var returnedState)||
+            !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(returnedState),
+                System.Text.Encoding.UTF8.GetBytes(pendingEnterpriseState))){
+             throw new Exception("The sign-in response could not be verified. Please try again.");
+         }
+         if(values.TryGetValue("error",out var oauthError)){
+             throw new Exception(oauthError=="access_denied"?"Sign-in was cancelled.":"The company portal could not complete sign-in.");
+         }
+         if(!values.TryGetValue("code",out var code)||string.IsNullOrWhiteSpace(code))
+             throw new Exception("The company portal did not return an authorization code.");
+
+         var verifier=pendingEnterpriseVerifier;
+         pendingEnterpriseState=null;
+         pendingEnterpriseVerifier=null;
+         enterpriseLoginStatus!.Text="Verifying your company authorization…";
+
+         var cookies=new System.Net.CookieContainer();
+         var handler=new System.Net.Http.HttpClientHandler{
+             CookieContainer=cookies,
+             UseCookies=true,
+             AllowAutoRedirect=false
+         };
+         client=new System.Net.Http.HttpClient(handler){BaseAddress=PortalOrigin,Timeout=TimeSpan.FromSeconds(30)};
+         using var form=new System.Net.Http.FormUrlEncodedContent(new System.Collections.Generic.Dictionary<string,string>{
+             ["grant_type"]="authorization_code",
+             ["client_id"]="jpgstudios-voice",
+             ["redirect_uri"]="jpgstudios-voice://auth/callback",
+             ["code"]=code,
+             ["code_verifier"]=verifier
+         });
+         using var tokenResponse=await client.PostAsync("/enterprise/voice/token",form);
+         if(!tokenResponse.IsSuccessStatusCode){
+             var status=(int)tokenResponse.StatusCode;
+             throw new Exception(status==401?"The authorization code expired or was already used. Please sign in again.":"The portal could not establish your Voice session (HTTP "+status+").");
+         }
+         using var tokenDocument=System.Text.Json.JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
+         var tokenRoot=tokenDocument.RootElement;
+         if(!tokenRoot.TryGetProperty("authenticated",out var authenticated)||authenticated.ValueKind!=System.Text.Json.JsonValueKind.True)
+             throw new Exception("The portal did not confirm the Voice session.");
+         if(!tokenRoot.TryGetProperty("expiresAt",out var expiryValue)||!expiryValue.TryGetInt64(out var expiryMilliseconds))
+             throw new Exception("The portal returned an invalid session expiration.");
+         var expires=DateTimeOffset.FromUnixTimeMilliseconds(expiryMilliseconds);
+         var now=DateTimeOffset.UtcNow;
+         if(expires<=now||expires>now.AddHours(8).AddMinutes(2))
+             throw new Exception("The portal returned an unexpected session lifetime.");
+         if(string.IsNullOrWhiteSpace(cookies.GetCookieHeader(new Uri(PortalOrigin,"/api/me"))))
+             throw new Exception("The portal did not issue a desktop session cookie.");
+
+         enterpriseLoginStatus.Text="Loading your employee profile…";
+         using var me=await client.GetAsync("/api/me");
+         me.EnsureSuccessStatusCode();
+         using var profile=System.Text.Json.JsonDocument.Parse(await me.Content.ReadAsStringAsync());
+         if(!profile.RootElement.TryGetProperty("status",out var accountStatus)||
+            !string.Equals(accountStatus.GetString(),"active",StringComparison.OrdinalIgnoreCase))
+             throw new Exception("Your company account is not active.");
+
+         employeeProfile=profile.RootElement.Clone();
+         await LoadEmployeeAvatar(client);
+         portalClient=client;
+         messagingCookies=cookies;
+         client=null;
+         sessionToken="enterprise-voice-session";
+         sessionExpiresUtc=expires;
+         if(keepEnterpriseSessionOnDevice)SaveRememberedSession(cookies,expires);
+         else ClearRememberedSession();
+         StoreRememberedEmail(ProfileValue("email"));
+         ApplyAccess();
+         UpdateAccountHeader();
+         CallerLabel.Text="Signed in • Phone starting";
+         Show(DefaultVoicePage());
+         enterpriseLoginStatus.Text="Company identity verified. Connecting your phone…";
+         enterpriseLoginDialog?.Close();
+         enterpriseLoginDialog=null;
+         enterpriseLoginStatus=null;
+         await AutoRegisterSip();
+     }catch(Exception ex){
+         pendingEnterpriseState=null;
+         pendingEnterpriseVerifier=null;
+         accountBusy=false;
+         if(enterpriseLoginStatus!=null)
+             enterpriseLoginStatus.Text=ex.Message+" You can close this window and try again.";
+         else
+             MessageBox.Show(ex.Message,"JPGStudios Voice sign-in",MessageBoxButton.OK,MessageBoxImage.Warning);
+         if(enterpriseLoginDialog==null)enterpriseLoginStatus=null;
+     }finally{
+         client?.Dispose();
+         if(HasSession)accountBusy=false;
+     }
+ }
+
  private async void SignInOrOut(object sender,RoutedEventArgs e){
- if(accountBusy)return;
- if(sessionToken!=null){StopSip();ClearRememberedSession();var oldClient=portalClient;portalClient=null;messagingCookies=null;trayBaseline=false;ClearImages();messageAttachmentIds.Clear();attachmentThumbnails.Clear();internalNames.Clear();groupCounts.Clear();groupCreators.Clear();smsRendered=Array.Empty<SmsEntry>();smsRenderedNumber="";smsEntries.Clear();smsSelected="";smsSnapshot="";smsThread?.Children.Clear();RecipientBox.Clear();MessageDraft.Clear();MessageHint.Text="";employeeProfile=null;employeeAvatar=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;}
- var dialog=new Window{Title="JPGStudios Voice — Sign in",Owner=this,Width=480,WindowStyle=WindowStyle.None,AllowsTransparency=true,ShowInTaskbar=false,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Background=Brushes.Transparent,FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black};
- var panel=new StackPanel{Margin=new Thickness(30,12,30,24)};
- var frame=new DockPanel();
- var top=new Grid{Height=42,Background=Brushes.Transparent};
- var brand=new TextBlock{Text="JPGStudios Voice",Foreground=Brushes.DimGray,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0)};top.Children.Add(brand);
- var close=new Button{Content="×",FontSize=22,Width=38,Height=34,HorizontalAlignment=HorizontalAlignment.Right,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Margin=new Thickness(0,0,8,0)};close.Click+=(_,_)=>dialog.Close();top.Children.Add(close);
- top.MouseLeftButtonDown+=(_,args)=>{if(args.OriginalSource is DependencyObject source && (source==top||source==brand))dialog.DragMove();};
- DockPanel.SetDock(top,Dock.Top);frame.Children.Add(top);frame.Children.Add(panel);
- dialog.Content=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(22),BorderBrush=new SolidColorBrush(Color.FromRgb(220,226,234)),BorderThickness=new Thickness(1),Margin=new Thickness(16),Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.20},Child=frame};
- var mark=new Border{Background=(Brush)FindResource("Crimson"),Width=48,Height=48,CornerRadius=new CornerRadius(14),HorizontalAlignment=HorizontalAlignment.Center,Child=MakeIcon("Calls")};panel.Children.Add(mark);
- panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,6)});
- panel.Children.Add(new TextBlock{Text="Sign in with your JPGStudios Productions LLC account.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,24)});
- panel.Children.Add(new TextBlock{Text="Company email",FontWeight=FontWeights.SemiBold});
- var savedEmail=ReadRememberedEmail();var email=new TextBox{Text=savedEmail,Height=42,FontSize=15,Margin=new Thickness(0,6,0,16)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,16),Child=email});email.BorderThickness=new Thickness(0);email.Margin=new Thickness(6,0,6,0);
- panel.Children.Add(new TextBlock{Text="Password",FontWeight=FontWeights.SemiBold});
- var password=new PasswordBox{Height=42,FontSize=15,Margin=new Thickness(0,6,0,18)};panel.Children.Add(new Border{CornerRadius=new CornerRadius(10),BorderBrush=new SolidColorBrush(Color.FromRgb(213,221,231)),BorderThickness=new Thickness(1),Margin=new Thickness(0,6,0,18),Child=password});password.BorderThickness=new Thickness(0);password.Margin=new Thickness(6,0,6,0);
- var remember=new CheckBox{Content="Remember my email",IsChecked=!string.IsNullOrWhiteSpace(savedEmail),Foreground=Brushes.DimGray,FontSize=13,Margin=new Thickness(0,0,0,18),VerticalContentAlignment=VerticalAlignment.Center};panel.Children.Add(remember);
- var keep=new CheckBox{Content="Keep me signed in for 30 days",IsChecked=false,Foreground=Brushes.DimGray,Margin=new Thickness(0,0,0,18)};panel.Children.Add(keep);
- remember.Unchecked+=(_,_)=>StoreRememberedEmail(null);
- var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed,Margin=new Thickness(0,8,0,0)};
- var submit=new Button{Content="Sign in",Height=44,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(37,99,235)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};panel.Children.Add(submit);panel.Children.Add(status);
- var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};panel.Children.Add(cancel);
- dialog.Loaded+=(_,_)=>{AnimateIn(panel,260,8);if(string.IsNullOrWhiteSpace(email.Text))email.Focus();else password.Focus();};
- submit.Click+=async (_,_)=>{
- if(string.IsNullOrWhiteSpace(email.Text)||string.IsNullOrEmpty(password.Password)){status.Text="Enter your company email and password.";return;}
- accountBusy=true;submit.IsEnabled=false;close.IsEnabled=false;cancel.IsEnabled=false;
- var cookies=new System.Net.CookieContainer();var client=new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler{CookieContainer=cookies,UseCookies=true,AllowAutoRedirect=false}){BaseAddress=new Uri("https://portal.jpgstudiosproductionsllc.com"),Timeout=TimeSpan.FromSeconds(30)};
- try{
- status.Text="Verifying company account...";
- using var form=new System.Net.Http.FormUrlEncodedContent(new System.Collections.Generic.Dictionary<string,string>{{"email",email.Text.Trim()},{"password",password.Password}});
- password.Clear();
- using var login=await client.PostAsync("/login",form);
- if(!login.IsSuccessStatusCode&&(int)login.StatusCode!=302&&(int)login.StatusCode!=303)throw new Exception("Portal rejected the sign-in.");
- using var me=await client.GetAsync("/api/me");me.EnsureSuccessStatusCode();
- using var profile=System.Text.Json.JsonDocument.Parse(await me.Content.ReadAsStringAsync());
- if(!profile.RootElement.TryGetProperty("status",out var state)||!string.Equals(state.GetString(),"active",StringComparison.OrdinalIgnoreCase))throw new Exception("Employee account is not active.");
- StoreRememberedEmail(remember.IsChecked==true?email.Text:null);
- panel.Children.Clear();
- panel.Children.Add(mark);
- panel.Children.Add(new TextBlock{Text="Starting JPGStudios Voice",FontSize=22,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,18,0,12)});
- var progress=new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(0,12,0,12),Foreground=new SolidColorBrush(Color.FromRgb(37,99,235))};panel.Children.Add(progress);
- var step=new TextBlock{TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap};panel.Children.Add(step);
- foreach(var message in new[]{"Company account verified","Employee profile loaded","Preparing local workspace","Telephone service not configured","Opening Voice — calling remains offline"}){step.Text=message;await System.Threading.Tasks.Task.Delay(1000);}
- employeeProfile=profile.RootElement.Clone();await LoadEmployeeAvatar(client);portalClient=client; messagingCookies=cookies;sessionToken="verified-cookie-session";sessionExpiresUtc=DateTimeOffset.UtcNow.AddDays(30);
- if(keep.IsChecked==true)SaveRememberedSession(cookies,sessionExpiresUtc);else ClearRememberedSession();
- ApplyAccess();UpdateAccountHeader();CallerLabel.Text="Signed in • Phone offline";Show(DefaultVoicePage());dialog.Close();await AutoRegisterSip();
- }catch(Exception){client.Dispose();status.Text="Unable to verify your company account. Check your credentials and portal connection.";}
- finally{accountBusy=false;submit.IsEnabled=true;close.IsEnabled=true;cancel.IsEnabled=true;}
- };dialog.ShowDialog();
+     if(accountBusy)return;
+     if(sessionToken!=null){
+         StopSip();ClearRememberedSession();var oldClient=portalClient;portalClient=null;messagingCookies=null;trayBaseline=false;ClearImages();messageAttachmentIds.Clear();attachmentThumbnails.Clear();internalNames.Clear();groupCounts.Clear();groupCreators.Clear();smsRendered=Array.Empty<SmsEntry>();smsRenderedNumber="";smsEntries.Clear();smsSelected="";smsSnapshot="";smsThread?.Children.Clear();RecipientBox.Clear();MessageDraft.Clear();MessageHint.Text="";employeeProfile=null;employeeAvatar=null;sessionToken=null;sessionExpiresUtc=DateTimeOffset.MinValue;navigationVersion++;if(loadingOverlay?.Parent is Panel host)host.Children.Remove(loadingOverlay);loadingRotation?.BeginAnimation(RotateTransform.AngleProperty,null);loadingOverlay=null;ApplyAccess();Show("Calls");if(oldClient!=null){try{using var response=await oldClient.PostAsync("/logout",null);if(!response.IsSuccessStatusCode&&(int)response.StatusCode!=302&&(int)response.StatusCode!=303)throw new Exception();}catch{MessageBox.Show("Local session cleared. Server logout could not be confirmed.");}finally{oldClient.Dispose();}}return;
+     }
+
+     var dialog=new Window{
+         Title="JPGStudios Voice — Company sign-in",
+         Owner=this,Width=480,WindowStyle=WindowStyle.None,AllowsTransparency=true,
+         ShowInTaskbar=false,SizeToContent=SizeToContent.Height,
+         WindowStartupLocation=WindowStartupLocation.CenterOwner,
+         ResizeMode=ResizeMode.NoResize,Background=Brushes.Transparent,
+         FontFamily=new FontFamily("Segoe UI"),FontSize=14,Foreground=Brushes.Black
+     };
+     var panel=new StackPanel{Margin=new Thickness(30,18,30,26)};
+     var frame=new DockPanel();
+     var top=new Grid{Height=42,Background=Brushes.Transparent};
+     var brand=new TextBlock{Text="JPGStudios Voice",Foreground=Brushes.DimGray,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0)};
+     top.Children.Add(brand);
+     var close=new Button{Content="×",FontSize=22,Width=38,Height=34,HorizontalAlignment=HorizontalAlignment.Right,HorizontalContentAlignment=HorizontalAlignment.Center,Background=Brushes.Transparent,Margin=new Thickness(0,0,8,0)};
+     close.Click+=(_,_)=>dialog.Close();
+     top.Children.Add(close);
+     top.MouseLeftButtonDown+=(_,args)=>{if(args.OriginalSource is DependencyObject source&&(source==top||source==brand))dialog.DragMove();};
+     DockPanel.SetDock(top,Dock.Top);frame.Children.Add(top);frame.Children.Add(panel);
+     dialog.Content=new Border{Background=Brushes.White,CornerRadius=new CornerRadius(22),BorderBrush=new SolidColorBrush(Color.FromRgb(220,226,234)),BorderThickness=new Thickness(1),Margin=new Thickness(16),Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.20},Child=frame};
+     var mark=new Border{Background=(Brush)FindResource("Crimson"),Width=48,Height=48,CornerRadius=new CornerRadius(14),HorizontalAlignment=HorizontalAlignment.Center,Child=MakeIcon("Calls")};
+     panel.Children.Add(mark);
+     panel.Children.Add(new TextBlock{Text="Welcome to JPGStudios Voice",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,6)});
+     panel.Children.Add(new TextBlock{Text="Sign in securely using your JPGStudios company account.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,20)});
+     panel.Children.Add(new TextBlock{Text="Your default browser will open the official JPGStudios Employee Portal. Complete your company sign-in and required authenticator verification there; Voice will reconnect automatically.",Foreground=Brushes.DimGray,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)});
+     var keep=new CheckBox{Content="Keep me signed in on this device (up to 8 hours)",IsChecked=false,Foreground=Brushes.DimGray,Margin=new Thickness(0,0,0,18)};
+     panel.Children.Add(keep);
+     var status=new TextBlock{Text="Your password is never entered or stored in JPGStudios Voice.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DimGray,Margin=new Thickness(0,8,0,10),TextAlignment=TextAlignment.Center};
+     panel.Children.Add(status);
+     var submit=new Button{Content="Continue to company sign-in",Height=46,Padding=new Thickness(12,8,12,8),Background=new SolidColorBrush(Color.FromRgb(37,99,235)),Foreground=Brushes.White,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=true};
+     panel.Children.Add(submit);
+     var cancel=new Button{Content="Back to Voice",HorizontalContentAlignment=HorizontalAlignment.Center,IsCancel=true,Padding=new Thickness(8)};
+     panel.Children.Add(cancel);
+     enterpriseLoginDialog=dialog;enterpriseLoginStatus=status;
+     dialog.Loaded+=(_,_)=>AnimateIn(panel,260,8);
+     dialog.Closed+=(_,_)=>{
+         if(ReferenceEquals(enterpriseLoginDialog,dialog)){
+             enterpriseLoginDialog=null;enterpriseLoginStatus=null;
+             pendingEnterpriseState=null;pendingEnterpriseVerifier=null;
+             if(!HasSession)accountBusy=false;
+         }
+     };
+     cancel.Click+=(_,_)=>dialog.Close();
+     submit.Click+=async (_,_)=>{
+         if(accountBusy)return;
+         accountBusy=true;keepEnterpriseSessionOnDevice=keep.IsChecked==true;
+         submit.IsEnabled=false;close.IsEnabled=false;cancel.IsEnabled=false;
+         try{await BeginEnterpriseSignInAsync();}
+         catch(Exception ex){pendingEnterpriseState=null;pendingEnterpriseVerifier=null;accountBusy=false;status.Text="Unable to open the company sign-in page: "+ex.Message;submit.IsEnabled=true;close.IsEnabled=true;cancel.IsEnabled=true;}
+     };
+     dialog.ShowDialog();
  }
  private void Backspace(object sender,RoutedEventArgs e){if(!HasSession)return;var raw=DialNumber();if(raw.Length>0)DialInput.Text=raw[..^1];}
 }
