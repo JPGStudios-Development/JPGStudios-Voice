@@ -1164,6 +1164,7 @@ public partial class MainWindow : Window {
  private Window? enterpriseLoginDialog;
  private TextBlock? enterpriseLoginStatus;
  private bool keepEnterpriseSessionOnDevice;
+ private bool rememberEnterpriseEmail;
 
  private System.Windows.Controls.Primitives.Popup? accountPopup;
  private void AccountClick(object sender,RoutedEventArgs e){
@@ -1309,7 +1310,7 @@ public partial class MainWindow : Window {
          sessionExpiresUtc=expires;
          if(keepEnterpriseSessionOnDevice)SaveRememberedSession(cookies,expires);
          else ClearRememberedSession();
-         StoreRememberedEmail(rememberEmail.IsChecked==true?ProfileValue("email"):null);
+         StoreRememberedEmail(rememberEnterpriseEmail?ProfileValue("email"):null);
          ApplyAccess();
          UpdateAccountHeader();
          CallerLabel.Text="Signed in • Phone starting";
@@ -1386,7 +1387,7 @@ public partial class MainWindow : Window {
      cancel.Click+=(_,_)=>dialog.Close();
      submit.Click+=async (_,_)=>{
          if(accountBusy)return;
-         accountBusy=true;keepEnterpriseSessionOnDevice=keep.IsChecked==true;
+         accountBusy=true;keepEnterpriseSessionOnDevice=keep.IsChecked==true;rememberEnterpriseEmail=rememberEmail.IsChecked==true;
          submit.IsEnabled=false;close.IsEnabled=false;cancel.IsEnabled=false;
          try{await BeginEnterpriseSignInAsync();}
          catch(Exception ex){pendingEnterpriseState=null;pendingEnterpriseVerifier=null;accountBusy=false;status.Text="Unable to open the company sign-in page: "+ex.Message;submit.IsEnabled=true;close.IsEnabled=true;cancel.IsEnabled=true;}
