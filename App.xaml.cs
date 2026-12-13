@@ -1,8 +1,6 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -91,16 +89,6 @@ public partial class App : Application
                 await Task.Delay(500, cancellationToken).ContinueWith(_ => { });
             }
         }
-    }
-
-    private static PipeSecurity PipeAccessRuleForCurrentUser()
-    {
-        var security = new PipeSecurity();
-        var sid = WindowsIdentity.GetCurrent().User;
-        if (sid != null)
-            security.AddAccessRule(new PipeAccessRule(
-                sid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        return security;
     }
 
     private static async Task ForwardCallbackAsync(string callback)
