@@ -13,6 +13,7 @@ public partial class App : Application
     private const string MutexName = @"Local\JPGStudios.Voice.Main";
     private const string PipeName = "JPGStudios.Voice.Callback";
     private Mutex? instanceMutex;
+    private bool ownsMutex;
     private MainWindow? mainWindow;
     private CancellationTokenSource? callbackLifetime;
 
@@ -21,6 +22,7 @@ public partial class App : Application
         base.OnStartup(e);
 
         instanceMutex = new Mutex(true, MutexName, out bool firstInstance);
+        ownsMutex = firstInstance;
         if (!firstInstance)
         {
             if (e.Args.Length > 0 && Uri.TryCreate(e.Args[0], UriKind.Absolute, out var callback))
@@ -110,7 +112,7 @@ public partial class App : Application
     {
         callbackLifetime?.Cancel();
         callbackLifetime?.Dispose();
-        instanceMutex?.ReleaseMutex();
+        if (ownsMutex) instanceMutex?.ReleaseMutex();
         instanceMutex?.Dispose();
         base.OnExit(e);
     }
